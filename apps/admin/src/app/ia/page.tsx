@@ -1,5 +1,6 @@
 import {
   getStoredAiSettings,
+  getStoredPaymentSettings,
   maskSecretValue,
 } from '@esqueleto/core';
 import AiIntegrationsManager from './AiIntegrationsManager';
@@ -7,7 +8,18 @@ import AiIntegrationsManager from './AiIntegrationsManager';
 export const dynamic = 'force-dynamic';
 
 export default async function IaIntegrationsPage() {
-  const cfg = await getStoredAiSettings();
+  const [cfg, paymentCfg] = await Promise.all([
+    getStoredAiSettings(),
+    getStoredPaymentSettings().catch(() => null),
+  ]);
+
+  const storefrontBaseUrl = (
+    process.env.PUBLIC_STOREFRONT_URL ||
+    paymentCfg?.storefrontUrl ||
+    'https://tutienda.com'
+  )
+    .trim()
+    .replace(/\/+$/, '');
 
   const initialProps = {
     aiProvider: cfg.aiProvider,
@@ -25,7 +37,12 @@ export default async function IaIntegrationsPage() {
     chatwootEnabled: cfg.chatwootEnabled,
     chatwootBaseUrl: cfg.chatwootBaseUrl,
     chatwootWebsiteToken: cfg.chatwootWebsiteToken,
+    chatwootBotMode: cfg.chatwootBotMode,
+    hasChatwootBotToken: cfg.hasChatwootBotToken,
+    chatwootAgentBotTokenMasked: maskSecretValue(cfg.chatwootAgentBotToken),
+    chatwootWebhookSecret: cfg.chatwootWebhookSecret,
     chatwootFallbackMessage: cfg.chatwootFallbackMessage,
+    storefrontBaseUrl,
     telegramEnabled: cfg.telegramEnabled,
     hasTelegramToken: cfg.hasTelegramToken,
     telegramBotTokenMasked: maskSecretValue(cfg.telegramBotToken),

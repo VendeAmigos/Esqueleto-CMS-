@@ -96,16 +96,16 @@ export async function sendTelegramTestMessage(params: {
   storeName?: string;
 }): Promise<{ ok: boolean; error?: string }> {
   const siteSettings = await getStoredSiteSettings().catch(() => null);
-  const store = escapeTelegramHtml(params.storeName || siteSettings?.siteName || 'LUNNA DE COCO');
+  const store = escapeTelegramHtml(params.storeName || siteSettings?.siteName || 'Mi Tienda Online');
   const nowStr = new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' });
 
   const text = [
     `✅ <b>CONEXIÓN VERIFICADA — ${store}</b>`,
     `<i>Prueba de notificaciones de pedidos (compatible con webhook de Chatwoot).</i>`,
     ``,
-    `🛍️ <b>Ejemplo de pedido:</b> 1x Print Fine Art (Tamaño A4)`,
+    `🛍️ <b>Ejemplo de pedido:</b> 1x Artículo de prueba`,
     `💰 <b>Total simulado:</b> $240.00 MXN`,
-    `📍 <b>Destino prueba:</b> Av. Universidad #100, Col. Centro, Aguascalientes`,
+    `📍 <b>Destino prueba:</b> Av. Principal #100, Col. Centro`,
     `🕒 ${escapeTelegramHtml(nowStr)}`,
   ].join('\n');
 

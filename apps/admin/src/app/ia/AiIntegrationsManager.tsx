@@ -26,7 +26,12 @@ export interface AiManagerInitialConfig {
   chatwootEnabled: boolean;
   chatwootBaseUrl: string;
   chatwootWebsiteToken: string;
+  chatwootBotMode: boolean;
+  hasChatwootBotToken: boolean;
+  chatwootAgentBotTokenMasked: string;
+  chatwootWebhookSecret: string;
   chatwootFallbackMessage: string;
+  storefrontBaseUrl: string;
   telegramEnabled: boolean;
   hasTelegramToken: boolean;
   telegramBotTokenMasked: string;
@@ -102,6 +107,15 @@ export default function AiIntegrationsManager({
   const [chatwootEnabled, setChatwootEnabled] = useState(initialConfig.chatwootEnabled);
   const [chatwootBaseUrl, setChatwootBaseUrl] = useState(initialConfig.chatwootBaseUrl);
   const [chatwootWebsiteToken, setChatwootWebsiteToken] = useState(initialConfig.chatwootWebsiteToken);
+  const [chatwootBotMode, setChatwootBotMode] = useState(initialConfig.chatwootBotMode);
+  const [chatwootAgentBotToken, setChatwootAgentBotToken] = useState(
+    initialConfig.hasChatwootBotToken ? '••••••••' : ''
+  );
+  const [showChatwootBotToken, setShowChatwootBotToken] = useState(false);
+  const [chatwootWebhookSecret, setChatwootWebhookSecret] = useState(
+    initialConfig.chatwootWebhookSecret
+  );
+  const [copiedWebhook, setCopiedWebhook] = useState(false);
   const [chatwootFallbackMessage, setChatwootFallbackMessage] = useState(
     initialConfig.chatwootFallbackMessage
   );
@@ -178,6 +192,9 @@ export default function AiIntegrationsManager({
     formData.set('chatwootEnabled', String(chatwootEnabled));
     formData.set('chatwootBaseUrl', chatwootBaseUrl);
     formData.set('chatwootWebsiteToken', chatwootWebsiteToken);
+    formData.set('chatwootBotMode', String(chatwootBotMode));
+    formData.set('chatwootAgentBotToken', chatwootAgentBotToken);
+    formData.set('chatwootWebhookSecret', chatwootWebhookSecret);
     formData.set('chatwootFallbackMessage', chatwootFallbackMessage);
     formData.set('telegramEnabled', String(telegramEnabled));
     formData.set('telegramBotToken', telegramBotToken);
@@ -199,6 +216,13 @@ export default function AiIntegrationsManager({
         if (telegramBotToken && telegramBotToken !== '••••••••') {
           setTelegramBotToken('••••••••');
           setShowTelegramToken(false);
+        }
+        if (chatwootAgentBotToken && chatwootAgentBotToken !== '••••••••') {
+          setChatwootAgentBotToken('••••••••');
+          setShowChatwootBotToken(false);
+        }
+        if (typeof res.chatwootWebhookSecret === 'string') {
+          setChatwootWebhookSecret(res.chatwootWebhookSecret);
         }
       } else {
         setFeedback({
@@ -286,7 +310,7 @@ export default function AiIntegrationsManager({
               <p>
                 Puedes usar el mismo Bot Token conectado a Chatwoot porque esta tienda solo llama a{' '}
                 <code>sendMessage</code> (<strong>nunca</strong> usa <code>getUpdates</code> ni modifica webhooks). Obtén tu{' '}
-                <strong>Chat ID numérico</strong> escribiendo a <code>@userinfobot</code> (no uses teléfono como <code>4492643163</code>) y presiona <code>/start</code> en tu bot.
+                <strong>Chat ID numérico</strong> escribiendo a <code>@userinfobot</code> (no uses tu número telefónico) y presiona <code>/start</code> en tu bot.
               </p>
             </div>
 
@@ -544,7 +568,7 @@ export default function AiIntegrationsManager({
                 value={businessRules}
                 onChange={(e) => setBusinessRules(e.target.value)}
                 className="mt-1 block w-full rounded-xl border border-gray-300 px-4 py-2.5 text-sm text-gray-900 focus:border-black focus:outline-none"
-                placeholder="Ej. Entregas locales en Aguascalientes viernes y sábados; pedidos personalizados tardan 5 días hábiles."
+                placeholder="Ej. Entregas locales viernes y sábados; pedidos personalizados tardan 5 días hábiles."
               />
             </div>
           </div>
@@ -639,7 +663,7 @@ export default function AiIntegrationsManager({
                 value={sellerWhatsappPhone}
                 onChange={(e) => setSellerWhatsappPhone(e.target.value)}
                 className="mt-1 block w-full rounded-xl border border-gray-300 px-4 py-2.5 text-sm text-gray-900 focus:border-black focus:outline-none"
-                placeholder="Ej. 4492643163"
+                placeholder="Ej. 5512345678"
               />
             </div>
 
@@ -759,6 +783,121 @@ export default function AiIntegrationsManager({
                 onChange={(e) => setChatwootFallbackMessage(e.target.value)}
                 className="mt-1 block w-full rounded-xl border border-gray-300 px-4 py-2.5 text-sm text-gray-900 focus:border-black focus:outline-none"
               />
+            </div>
+
+            {/* Modo Chatwoot Agent Bot: todos los chats y respuestas del bot quedan registrados y administrables en Chatwoot */}
+            <div className="md:col-span-2 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-5 space-y-4">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  id="chatwootBotMode"
+                  type="checkbox"
+                  checked={chatwootBotMode}
+                  onChange={(e) => setChatwootBotMode(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-gray-300 text-black focus:ring-black"
+                />
+                <div>
+                  <span className="block text-sm font-bold text-gray-900">
+                    Monitorear y administrar todos los chats desde Chatwoot (Modo Agent Bot — Recomendado)
+                  </span>
+                  <span className="block text-xs text-gray-600 mt-0.5">
+                    La tienda mostrará una sola burbuja (la nativa de Chatwoot). Cada mensaje del cliente y cada respuesta de tu IA aparecerán en vivo en tu bandeja de Chatwoot (<code>Pending</code>). Cuando pidas tomar el control o respondas como humano (<code>Open</code>), el bot se detiene automáticamente.
+                  </span>
+                </div>
+              </label>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-indigo-200/70">
+                <div>
+                  <label htmlFor="chatwootAgentBotToken" className="block text-xs font-bold text-gray-800">
+                    Agent Bot Access Token{' '}
+                    {initialConfig.hasChatwootBotToken && (
+                      <span className="text-emerald-700">(Guardado)</span>
+                    )}
+                  </label>
+                  <div className="mt-1 flex gap-2">
+                    <input
+                      id="chatwootAgentBotToken"
+                      name="chatwootAgentBotToken"
+                      type={showChatwootBotToken ? 'text' : 'password'}
+                      value={chatwootAgentBotToken}
+                      onChange={(e) => setChatwootAgentBotToken(e.target.value)}
+                      autoComplete="new-password"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      className="block w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2 text-xs font-mono text-gray-900 focus:border-black focus:outline-none"
+                      placeholder="Token generado en Chatwoot > Settings > Bots"
+                    />
+                    <button
+                      type="button"
+                      aria-pressed={showChatwootBotToken}
+                      aria-label={showChatwootBotToken ? 'Ocultar Bot Token de Chatwoot' : 'Mostrar Bot Token de Chatwoot'}
+                      onClick={() => setShowChatwootBotToken((v) => !v)}
+                      className="px-3 py-2 rounded-xl border border-gray-300 bg-white hover:bg-gray-100 text-xs font-semibold text-gray-700 shrink-0"
+                    >
+                      {showChatwootBotToken ? 'Ocultar' : 'Ver'}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="chatwootWebhookSecret" className="block text-xs font-bold text-gray-800">
+                    Secreto de Webhook (Opcional — se autogenera al guardar)
+                  </label>
+                  <input
+                    id="chatwootWebhookSecret"
+                    name="chatwootWebhookSecret"
+                    type="text"
+                    value={chatwootWebhookSecret}
+                    onChange={(e) => setChatwootWebhookSecret(e.target.value)}
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="mt-1 block w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2 text-xs font-mono text-gray-900 focus:border-black focus:outline-none"
+                    placeholder="Se genera automáticamente al guardar"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-indigo-200 bg-white p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-gray-800">
+                    URL de Outgoing Webhook para pegar en Chatwoot (Settings &rarr; Bots):
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span role="status" aria-live="polite" className="text-[11px] font-semibold text-emerald-700">
+                      {copiedWebhook ? '¡URL copiada!' : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const webhookUrl = `${initialConfig.storefrontBaseUrl}/api/ai/chatwoot-webhook${
+                          chatwootWebhookSecret
+                            ? `?secret=${encodeURIComponent(chatwootWebhookSecret)}`
+                            : ''
+                        }`;
+                        void navigator.clipboard?.writeText(webhookUrl);
+                        setCopiedWebhook(true);
+                        setTimeout(() => setCopiedWebhook(false), 2500);
+                      }}
+                      className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition"
+                    >
+                      Copiar URL
+                    </button>
+                  </div>
+                </div>
+                <code className="block w-full overflow-x-auto rounded-lg bg-gray-900 text-emerald-300 px-3 py-2 text-[11px] select-all">
+                  {`${initialConfig.storefrontBaseUrl}/api/ai/chatwoot-webhook${
+                    chatwootWebhookSecret
+                      ? `?secret=${encodeURIComponent(chatwootWebhookSecret)}`
+                      : ''
+                  }`}
+                </code>
+                <ol className="list-decimal list-inside text-[11px] text-gray-600 space-y-0.5 pt-1">
+                  <li>Activa esta casilla y guarda primero para generar el secreto automático en la URL.</li>
+                  <li>En Chatwoot entra a <strong>Settings &rarr; Bots &rarr; Add Bot</strong>, pega la URL de arriba en <strong>Outgoing URL</strong> y copia el <strong>Access Token</strong> del bot aquí.</li>
+                  <li>En Chatwoot ve a <strong>Inboxes &rarr; tu inbox Website &rarr; Bot Configuration</strong> y asigna ese bot.</li>
+                </ol>
+              </div>
             </div>
           </div>
         </fieldset>

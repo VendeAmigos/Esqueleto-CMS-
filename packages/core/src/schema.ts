@@ -187,17 +187,20 @@ export const aiSettings = pgTable('ai_settings', {
   aiBaseUrl: text('ai_base_url'),
   publicBotEnabled: boolean('public_bot_enabled').notNull().default(false),
   adminCopilotEnabled: boolean('admin_copilot_enabled').notNull().default(true),
-  assistantName: text('assistant_name').notNull().default('Asistente Lunna'),
+  assistantName: text('assistant_name').notNull().default('Asistente de la Tienda'),
   welcomeMessage: text('welcome_message')
     .notNull()
     .default('¡Hola! Puedo ayudarte con precios, catálogo, envíos y dudas sobre la tienda.'),
   botTone: text('bot_tone').notNull().default('amigable'), // 'amigable' | 'profesional' | 'breve'
   businessRules: text('business_rules'),
   rateLimitPerMinute: integer('rate_limit_per_minute').notNull().default(12),
-  // Handoff humano a Chatwoot
+  // Handoff humano y Agent Bot nativo con Chatwoot
   chatwootEnabled: boolean('chatwoot_enabled').notNull().default(false),
   chatwootBaseUrl: text('chatwoot_base_url'),
   chatwootWebsiteToken: text('chatwoot_website_token'),
+  chatwootBotMode: boolean('chatwoot_bot_mode').notNull().default(false),
+  chatwootAgentBotToken: text('chatwoot_agent_bot_token'),
+  chatwootWebhookSecret: text('chatwoot_webhook_secret'),
   chatwootFallbackMessage: text('chatwoot_fallback_message')
     .notNull()
     .default('¿Necesitas atención más específica? Conecta con nuestro equipo humano en Chatwoot.'),

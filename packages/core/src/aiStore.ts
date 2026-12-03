@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -24,6 +25,9 @@ export interface StoredAiConfig {
   chatwootEnabled: boolean;
   chatwootBaseUrl: string;
   chatwootWebsiteToken: string;
+  chatwootBotMode: boolean;
+  chatwootAgentBotToken: string;
+  chatwootWebhookSecret: string;
   chatwootFallbackMessage: string;
   telegramEnabled: boolean;
   telegramBotToken: string;
@@ -33,6 +37,7 @@ export interface StoredAiConfig {
   source: 'cms' | 'env' | 'default';
   hasAiKey: boolean;
   hasTelegramToken: boolean;
+  hasChatwootBotToken: boolean;
   updatedAt?: string;
 }
 
@@ -42,6 +47,7 @@ export interface PublicStorefrontBotConfig {
   welcomeMessage: string;
   botTone: BotToneKind;
   chatwootEnabled: boolean;
+  chatwootBotMode: boolean;
   chatwootBaseUrl: string;
   chatwootWebsiteToken: string;
   chatwootFallbackMessage: string;
@@ -84,7 +90,7 @@ export const saveAiSettingsSchema = z.object({
   aiBaseUrl: z.string().trim().max(300).default(''),
   publicBotEnabled: z.boolean().default(false),
   adminCopilotEnabled: z.boolean().default(true),
-  assistantName: z.string().trim().min(1).max(60).default('Asistente Lunna'),
+  assistantName: z.string().trim().min(1).max(60).default('Asistente de la Tienda'),
   welcomeMessage: z
     .string()
     .trim()
@@ -97,6 +103,9 @@ export const saveAiSettingsSchema = z.object({
   chatwootEnabled: z.boolean().default(false),
   chatwootBaseUrl: z.string().trim().max(300).default(''),
   chatwootWebsiteToken: z.string().trim().max(200).default(''),
+  chatwootBotMode: z.boolean().default(false),
+  chatwootAgentBotToken: z.string().max(300).default(''),
+  chatwootWebhookSecret: z.string().trim().max(120).default(''),
   chatwootFallbackMessage: z
     .string()
     .trim()
@@ -199,6 +208,8 @@ export async function getStoredAiSettings(): Promise<StoredAiConfig> {
   const envTelegramChatId = (process.env.TELEGRAM_CHAT_ID || '').trim();
   const envChatwootUrl = (process.env.CHATWOOT_BASE_URL || '').trim();
   const envChatwootToken = (process.env.CHATWOOT_WEBSITE_TOKEN || '').trim();
+  const envChatwootAgentBotToken = (process.env.CHATWOOT_AGENT_BOT_TOKEN || '').trim();
+  const envChatwootWebhookSecret = (process.env.CHATWOOT_WEBHOOK_SECRET || '').trim();
 
   const aiProvider = normalizeProvider(cms?.aiProvider || envProvider || 'gemini');
   const aiApiKey = ((cms?.aiApiKey ?? '') || envApiKey).trim();
@@ -209,13 +220,16 @@ export async function getStoredAiSettings(): Promise<StoredAiConfig> {
   const telegramChatId = ((cms?.telegramChatId ?? '') || envTelegramChatId).trim();
   const chatwootBaseUrl = sanitizeHttpUrl((cms?.chatwootBaseUrl ?? '') || envChatwootUrl);
   const chatwootWebsiteToken = ((cms?.chatwootWebsiteToken ?? '') || envChatwootToken).trim();
+  const chatwootAgentBotToken = ((cms?.chatwootAgentBotToken ?? '') || envChatwootAgentBotToken).trim();
+  const chatwootWebhookSecret = ((cms?.chatwootWebhookSecret ?? '') || envChatwootWebhookSecret).trim();
 
   const hasAiKey = Boolean(aiApiKey.length > 8 || (aiProvider === 'custom' && aiBaseUrl));
   const hasTelegramToken = Boolean(telegramBotToken.length > 15 && telegramBotToken.includes(':'));
+  const hasChatwootBotToken = Boolean(chatwootAgentBotToken.length > 8);
 
   const source: 'cms' | 'env' | 'default' = dbRecord || localRecord
     ? 'cms'
-    : envApiKey || envTelegramToken || envChatwootToken
+    : envApiKey || envTelegramToken || envChatwootToken || envChatwootAgentBotToken
       ? 'env'
       : 'default';
 
@@ -227,7 +241,7 @@ export async function getStoredAiSettings(): Promise<StoredAiConfig> {
     aiBaseUrl,
     publicBotEnabled: Boolean(cms?.publicBotEnabled ?? false),
     adminCopilotEnabled: Boolean(cms?.adminCopilotEnabled ?? true),
-    assistantName: (cms?.assistantName || 'Asistente Lunna').trim(),
+    assistantName: (cms?.assistantName || 'Asistente de la Tienda').trim(),
     welcomeMessage: (
       cms?.welcomeMessage ||
       '¡Hola! Puedo ayudarte con precios, catálogo, envíos y dudas sobre la tienda.'
@@ -238,6 +252,9 @@ export async function getStoredAiSettings(): Promise<StoredAiConfig> {
     chatwootEnabled: Boolean(cms?.chatwootEnabled ?? false),
     chatwootBaseUrl,
     chatwootWebsiteToken,
+    chatwootBotMode: Boolean(cms?.chatwootBotMode ?? false),
+    chatwootAgentBotToken,
+    chatwootWebhookSecret,
     chatwootFallbackMessage: (
       cms?.chatwootFallbackMessage ||
       '¿Necesitas atención más específica? Conecta con nuestro equipo humano en Chatwoot.'
@@ -250,6 +267,7 @@ export async function getStoredAiSettings(): Promise<StoredAiConfig> {
     source,
     hasAiKey,
     hasTelegramToken,
+    hasChatwootBotToken,
     updatedAt: cms?.updatedAt ? new Date(cms.updatedAt).toISOString() : undefined,
   };
 }
@@ -258,6 +276,10 @@ export async function saveStoredAiSettings(
   rawInput: z.input<typeof saveAiSettingsSchema>
 ): Promise<StoredAiConfig> {
   const input = saveAiSettingsSchema.parse(rawInput);
+
+  const webhookSecret =
+    input.chatwootWebhookSecret.trim() ||
+    (input.chatwootBotMode ? crypto.randomBytes(16).toString('hex') : '');
 
   const recordToSave: Partial<AiSettings> = {
     id: 'default',
@@ -275,6 +297,9 @@ export async function saveStoredAiSettings(
     chatwootEnabled: input.chatwootEnabled,
     chatwootBaseUrl: sanitizeHttpUrl(input.chatwootBaseUrl),
     chatwootWebsiteToken: input.chatwootWebsiteToken.trim(),
+    chatwootBotMode: input.chatwootBotMode,
+    chatwootAgentBotToken: input.chatwootAgentBotToken.trim(),
+    chatwootWebhookSecret: webhookSecret,
     chatwootFallbackMessage: input.chatwootFallbackMessage,
     telegramEnabled: input.telegramEnabled,
     telegramBotToken: input.telegramBotToken.trim(),
@@ -311,6 +336,9 @@ export async function saveStoredAiSettings(
         chatwootEnabled: Boolean(recordToSave.chatwootEnabled),
         chatwootBaseUrl: recordToSave.chatwootBaseUrl || null,
         chatwootWebsiteToken: recordToSave.chatwootWebsiteToken || null,
+        chatwootBotMode: Boolean(recordToSave.chatwootBotMode),
+        chatwootAgentBotToken: recordToSave.chatwootAgentBotToken || null,
+        chatwootWebhookSecret: recordToSave.chatwootWebhookSecret || null,
         chatwootFallbackMessage: recordToSave.chatwootFallbackMessage!,
         telegramEnabled: Boolean(recordToSave.telegramEnabled),
         telegramBotToken: recordToSave.telegramBotToken || null,
@@ -339,12 +367,14 @@ export async function saveStoredAiSettings(
  */
 export async function getPublicStorefrontBotConfig(): Promise<PublicStorefrontBotConfig> {
   const cfg = await getStoredAiSettings();
+  const chatwootReady = Boolean(cfg.chatwootEnabled && cfg.chatwootBaseUrl && cfg.chatwootWebsiteToken);
   return {
     publicBotEnabled: Boolean(cfg.publicBotEnabled && cfg.hasAiKey),
     assistantName: cfg.assistantName,
     welcomeMessage: cfg.welcomeMessage,
     botTone: cfg.botTone,
-    chatwootEnabled: Boolean(cfg.chatwootEnabled && cfg.chatwootBaseUrl && cfg.chatwootWebsiteToken),
+    chatwootEnabled: chatwootReady,
+    chatwootBotMode: Boolean(cfg.chatwootBotMode && chatwootReady),
     chatwootBaseUrl: cfg.chatwootBaseUrl,
     chatwootWebsiteToken: cfg.chatwootWebsiteToken,
     chatwootFallbackMessage: cfg.chatwootFallbackMessage,

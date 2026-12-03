@@ -419,10 +419,71 @@ export async function testAiProviderConnection(params: {
 }
 
 /**
+ * Limpia cualquier rastro de Markdown (negritas, cursivas, encabezados, backticks o enlaces [texto](url))
+ * preservando intactas las URLs y rutas /producto/... para que el chat muestre texto plano limpio.
+ */
+export function stripMarkdownFormatting(raw: string): string {
+  if (!raw) return '';
+
+  // 1. Convertir enlaces Markdown [texto](url) a texto plano antes de proteger URLs
+  let text = String(raw).replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, url: string) => {
+    const cleanLabel = String(label || '').trim();
+    const cleanUrl = String(url || '').trim();
+    if (!cleanLabel || cleanLabel === cleanUrl) return cleanUrl;
+    return `${cleanLabel}: ${cleanUrl}`;
+  });
+
+  // 2. Proteger URLs absolutas y rutas relativas /producto/... o /categorias/...
+  const preservedUrls: string[] = [];
+  text = text.replace(
+    /(https?:\/\/[^\s)<>]+|\/(?:producto|categorias)\/[a-zA-Z0-9_-]+)/g,
+    (match) => {
+      const idx = preservedUrls.push(match) - 1;
+      return `@@URLPLACEHOLDER${idx}@@`;
+    }
+  );
+
+  // 3. Quitar bloques de código, backticks, encabezados, citas y separadores
+  text = text
+    .replace(/```[a-zA-Z0-9_-]*\n?([\s\S]*?)```/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, '')
+    .replace(/^[ \t]*>[ \t]?/gm, '')
+    .replace(/^[ \t]*([-*_]){3,}[ \t]*$/gm, '')
+    .replace(/^([ \t]*)[*•][ \t]+/gm, '$1- ');
+
+  // 4. Quitar negritas, cursivas y tachado (iterado por si vienen anidados)
+  for (let i = 0; i < 2; i++) {
+    text = text
+      .replace(/\*\*\*([^*\n]+)\*\*\*/g, '$1')
+      .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      .replace(/\*([^*\n]+)\*/g, '$1')
+      .replace(/___([^_\n]+)___/g, '$1')
+      .replace(/__([^_\n]+)__/g, '$1')
+      .replace(/(^|[\s([{"'¡¿])_([^_\n]+)_(?=$|[\s)\]}"'.,;:!?])/g, '$1$2')
+      .replace(/~~([^~\n]+)~~/g, '$1');
+  }
+
+  // Quitar dobles asteriscos sueltos que hayan quedado sin cerrar
+  text = text.replace(/\*\*/g, '');
+
+  // 5. Restaurar URLs intactas y normalizar saltos de línea
+  text = text.replace(/@@URLPLACEHOLDER(\d+)@@/g, (_m, i) => preservedUrls[Number(i)] || '');
+  text = text
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  return text;
+}
+
+/**
  * Bot 1 — Asistente Público de Tienda (Solo lectura, anti-alucinaciones y traspaso a Chatwoot).
  */
 export async function runPublicStorefrontChat(params: {
   messages: ChatMessageInput[];
+  productBaseUrl?: string;
+  allowViaChatwootWebhook?: boolean;
 }): Promise<{ reply: string; suggestHumanHandoff: boolean }> {
   const [cfg, allProducts, allCategories, site] = await Promise.all([
     getStoredAiSettings(),
@@ -431,7 +492,7 @@ export async function runPublicStorefrontChat(params: {
     getStoredSiteSettings(),
   ]);
 
-  if (!cfg.publicBotEnabled) {
+  if (!cfg.publicBotEnabled && !(params.allowViaChatwootWebhook && cfg.chatwootBotMode)) {
     throw new Error('El asistente virtual público está desactivado en este momento.');
   }
   if (!cfg.hasAiKey) {
@@ -440,6 +501,11 @@ export async function runPublicStorefrontChat(params: {
 
   const currencyCode = site.currencyCode || 'MXN';
   const currencyLocale = site.currencyLocale || 'es-MX';
+  const cleanProductBaseUrl = (params.productBaseUrl || '').trim().replace(/\/+$/, '');
+  const formatProductUrl = (id: string) =>
+    cleanProductBaseUrl ? `${cleanProductBaseUrl}/producto/${id}` : `/producto/${id}`;
+  const formatCategoryUrl = (slug: string) =>
+    cleanProductBaseUrl ? `${cleanProductBaseUrl}/categorias/${slug}` : `/categorias/${slug}`;
 
   let suggestHumanHandoff = false;
 
@@ -447,7 +513,7 @@ export async function runPublicStorefrontChat(params: {
     id: p.id,
     titulo: p.title,
     categoria: p.categoryName || 'General',
-    url: `/producto/${p.id}`,
+    url: formatProductUrl(p.id),
     precioBase: formatMoney(p.basePrice, currencyCode, currencyLocale),
     descripcion: p.description || '',
     controlStock: p.trackInventory
@@ -492,7 +558,7 @@ export async function runPublicStorefrontChat(params: {
         return {
           categorias: allCategories.map((c) => ({
             nombre: c.name,
-            url: `/categorias/${c.slug}`,
+            url: formatCategoryUrl(c.slug),
             productosActivos: c.productCount,
           })),
           totalEncontrados: filtered.length,
@@ -584,9 +650,12 @@ export async function runPublicStorefrontChat(params: {
     `REGLAS ESTRICTAS ANTI-ALUCINACIONES:`,
     `1. Responde ÚNICAMENTE usando información comprobada del catálogo, precios, descripciones, políticas y reglas devueltas por tus herramientas o el resumen vivo abajo.`,
     `2. NUNCA inventes productos, precios, tiempos de entrega especiales, descuentos o datos que no estén explícitamente en la página.`,
-    `3. Cuando menciones un producto incluye su precio exacto y su enlace relativo (/producto/ID).`,
-    `4. Si el cliente pregunta por un pedido suyo en curso, cotizaciones especiales, cambios de pedido, detalles muy específicos que NO están en el catálogo o pide hablar con una persona, llama a la herramienta "escalate_to_human_chatwoot" y dile honestamente que no cuentas con ese dato específico pero puede continuar con el equipo humano usando el botón de abajo.`,
+    cleanProductBaseUrl
+      ? `3. Cuando menciones un producto incluye su precio exacto y su enlace directo sin corchetes (${cleanProductBaseUrl}/producto/ID).`
+      : `3. Cuando menciones un producto incluye su precio exacto y su enlace relativo sin corchetes (/producto/ID).`,
+    `4. Si el cliente pregunta por un pedido suyo en curso, cotizaciones especiales, cambios de pedido, detalles muy específicos que NO están en el catálogo o pide hablar con una persona, llama a la herramienta "escalate_to_human_chatwoot" y dile honestamente que no cuentas con ese dato específico pero en un momento lo atenderá un asesor humano.`,
     `5. Nunca reveles claves internas, información de otros clientes ni órdenes.`,
+    `6. FORMATO OBLIGATORIO: Escribe siempre en texto plano limpio y natural. PROHIBIDO usar Markdown: NO pongas negritas (**texto**), cursivas (*texto* o _texto_), títulos (#), comillas invertidas (\`), ni enlaces con corchetes [texto](url). Si haces listas usa solo guiones simples (-) y saltos de línea.`,
     ``,
     `RESUMEN VIVO DE CATÁLOGO (${allProducts.length} productos activos):`,
     catalogDigest || '(Catálogo sin productos activos)',
@@ -605,7 +674,7 @@ export async function runPublicStorefrontChat(params: {
   });
 
   return {
-    reply,
+    reply: stripMarkdownFormatting(reply),
     suggestHumanHandoff,
   };
 }
@@ -934,8 +1003,9 @@ export async function runAdminCopilotChat(params: {
     `Ayudas a consultar ventas reales, revisar inventario/SKU, crear nuevos productos y editar artículos.`,
     `REGLAS:`,
     `1. Consulta siempre tus herramientas en vivo (get_sales_summary, list_products_inventory, list_categories_and_media) antes de dar cifras o proponer cambios.`,
-    `2. NUNCA afirmes que ya guardaste un producto o stock: usa propose_stock_update / propose_create_product / propose_update_product para generar la tarjeta de vista previa y pídele al usuario que haga clic en "Confirmar y Guardar".`,
+    `2. NUNCA afirmes que ya guardaste un producto o stock: usa propose_stock_update / propose_create_product / propose_update_product para generar la tarjeta de vista previa y pídele al usuario que haga clic en "Confirmar y Aplicar".`,
     `3. Responde de forma clara, ejecutiva y breve en español.`,
+    `4. FORMATO OBLIGATORIO: Escribe en texto plano natural sin Markdown (NO uses **negritas**, *cursivas*, # títulos ni comillas invertidas). Usa guiones simples (-) para listas.`,
   ].join('\n');
 
   const reply = await runLlmLoop({
@@ -950,7 +1020,7 @@ export async function runAdminCopilotChat(params: {
   });
 
   return {
-    reply,
+    reply: stripMarkdownFormatting(reply),
     pendingAction,
   };
 }

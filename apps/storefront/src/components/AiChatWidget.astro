@@ -12,7 +12,9 @@ const { botConfig, siteName, hasWhatsapp, whatsappHref } = Astro.props;
 const chatwootReady = Boolean(
   botConfig.chatwootEnabled && botConfig.chatwootBaseUrl && botConfig.chatwootWebsiteToken
 );
-const shouldMount = botConfig.publicBotEnabled || chatwootReady;
+const useNativeChatwootBot = Boolean(botConfig.chatwootBotMode && chatwootReady);
+const renderCustomAiBubble = Boolean(botConfig.publicBotEnabled && !useNativeChatwootBot);
+const shouldMount = renderCustomAiBubble || chatwootReady;
 
 const fabPositionClass = hasWhatsapp
   ? 'bottom-36 right-4 md:bottom-24 md:right-6'
@@ -21,15 +23,17 @@ const fabPositionClass = hasWhatsapp
 
 {shouldMount && (
   <div
-    id="lunna-ai-widget-root"
+    id="esqueleto-ai-widget-root"
     data-config={JSON.stringify({
       ...botConfig,
       chatwootReady,
+      useNativeChatwootBot,
+      renderCustomAiBubble,
       siteName,
       whatsappHref,
     })}
   >
-    {botConfig.publicBotEnabled && (
+    {renderCustomAiBubble && (
       <>
         <button
           type="button"
@@ -151,7 +155,7 @@ const fabPositionClass = hasWhatsapp
     handoff?: boolean;
   }
 
-  const STORAGE_KEY = 'lunna_public_ai_chat_v1';
+  const STORAGE_KEY = 'esqueleto_public_ai_chat_v1';
   let chatwootLoadingPromise: Promise<void> | null = null;
 
   function loadChatwootSdk(baseUrl: string, websiteToken: string): Promise<void> {
@@ -226,7 +230,7 @@ const fabPositionClass = hasWhatsapp
   }
 
   function initAiWidget() {
-    const root = document.getElementById('lunna-ai-widget-root');
+    const root = document.getElementById('esqueleto-ai-widget-root');
     if (!root || root.dataset.bound === 'true') return;
     root.dataset.bound = 'true';
 
@@ -237,9 +241,28 @@ const fabPositionClass = hasWhatsapp
       return;
     }
 
-    // Si solo Chatwoot está activo (sin bot IA), carga Chatwoot directamente
-    if (!cfg.publicBotEnabled && cfg.chatwootReady) {
-      const w = window as any;
+    // Preservar nodos DOM de Chatwoot al navegar entre páginas con Astro ViewTransitions
+    const w = window as any;
+    if (cfg.chatwootReady && !w.__esqueletoChatwootSwapBound) {
+      w.__esqueletoChatwootSwapBound = true;
+      document.addEventListener('astro:before-swap', (ev: any) => {
+        const nextBody = ev?.newDocument?.body;
+        if (!nextBody) return;
+        document
+          .querySelectorAll('.woot-widget-holder, .woot-widget-bubble, .woot--bubble-holder')
+          .forEach((node) => {
+            nextBody.appendChild(node);
+          });
+      });
+    }
+
+    // Modo Chatwoot Principal (Agent Bot) o solo Chatwoot: carga el widget nativo de Chatwoot sin burbuja duplicada
+    if (!cfg.renderCustomAiBubble && cfg.chatwootReady) {
+      w.chatwootSettings = {
+        ...(w.chatwootSettings || {}),
+        locale: 'es',
+        hideMessageBubble: false,
+      };
       if (!w.$chatwoot && !document.getElementById('chatwoot-sdk-script')) {
         const script = document.createElement('script');
         script.id = 'chatwoot-sdk-script';

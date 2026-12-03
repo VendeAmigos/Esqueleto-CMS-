@@ -209,7 +209,7 @@ export async function ensureSchema(): Promise<void> {
           ai_base_url TEXT,
           public_bot_enabled BOOLEAN NOT NULL DEFAULT false,
           admin_copilot_enabled BOOLEAN NOT NULL DEFAULT true,
-          assistant_name TEXT NOT NULL DEFAULT 'Asistente Lunna',
+          assistant_name TEXT NOT NULL DEFAULT 'Asistente de la Tienda',
           welcome_message TEXT NOT NULL DEFAULT '¡Hola! Puedo ayudarte con precios, catálogo, envíos y dudas sobre la tienda.',
           bot_tone TEXT NOT NULL DEFAULT 'amigable',
           business_rules TEXT,
@@ -217,6 +217,9 @@ export async function ensureSchema(): Promise<void> {
           chatwoot_enabled BOOLEAN NOT NULL DEFAULT false,
           chatwoot_base_url TEXT,
           chatwoot_website_token TEXT,
+          chatwoot_bot_mode BOOLEAN NOT NULL DEFAULT false,
+          chatwoot_agent_bot_token TEXT,
+          chatwoot_webhook_secret TEXT,
           chatwoot_fallback_message TEXT NOT NULL DEFAULT '¿Necesitas atención más específica? Conecta con nuestro equipo humano en Chatwoot.',
           telegram_enabled BOOLEAN NOT NULL DEFAULT false,
           telegram_bot_token TEXT,
@@ -225,6 +228,9 @@ export async function ensureSchema(): Promise<void> {
           seller_whatsapp_phone TEXT,
           updated_at TIMESTAMP NOT NULL DEFAULT NOW()
         );`,
+        `ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS chatwoot_bot_mode BOOLEAN NOT NULL DEFAULT false;`,
+        `ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS chatwoot_agent_bot_token TEXT;`,
+        `ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS chatwoot_webhook_secret TEXT;`,
         `CREATE TABLE IF NOT EXISTS discount_codes (
           id TEXT PRIMARY KEY,
           code TEXT NOT NULL UNIQUE,
@@ -337,6 +343,7 @@ export * from './paymentStore';
 export * from './aiStore';
 export * from './telegramNotifier';
 export * from './aiEngine';
+export * from './chatwootBot';
 export * from './theme';
 export { eq, ne, gt, gte, lt, lte, and, or, not, sql, desc, asc, inArray, isNull, isNotNull } from 'drizzle-orm';
 

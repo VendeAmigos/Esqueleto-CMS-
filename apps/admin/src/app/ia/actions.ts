@@ -41,13 +41,18 @@ export async function saveAiIntegrationsAction(formData: FormData) {
 
     const rawAiKey = formData.get('aiApiKey')?.toString() || '';
     const rawTelegramToken = formData.get('telegramBotToken')?.toString() || '';
+    const rawChatwootBotToken = formData.get('chatwootAgentBotToken')?.toString() || '';
     const clearAiKey = formData.get('clearAiKey') === 'true';
     const clearTelegramToken = formData.get('clearTelegramToken') === 'true';
+    const clearChatwootBotToken = formData.get('clearChatwootBotToken') === 'true';
 
     const finalAiKey = clearAiKey ? '' : resolveSecretInput(rawAiKey, current.aiApiKey);
     const finalTelegramToken = clearTelegramToken
       ? ''
       : resolveSecretInput(rawTelegramToken, current.telegramBotToken);
+    const finalChatwootBotToken = clearChatwootBotToken
+      ? ''
+      : resolveSecretInput(rawChatwootBotToken, current.chatwootAgentBotToken);
 
     const saved = await saveStoredAiSettings({
       aiProvider: (formData.get('aiProvider')?.toString() || 'gemini') as AiProviderKind,
@@ -56,7 +61,7 @@ export async function saveAiIntegrationsAction(formData: FormData) {
       aiBaseUrl: formData.get('aiBaseUrl')?.toString() || '',
       publicBotEnabled: formData.get('publicBotEnabled') === 'true',
       adminCopilotEnabled: formData.get('adminCopilotEnabled') === 'true',
-      assistantName: formData.get('assistantName')?.toString() || 'Asistente Lunna',
+      assistantName: formData.get('assistantName')?.toString() || 'Asistente de la Tienda',
       welcomeMessage: formData.get('welcomeMessage')?.toString() || '',
       botTone: (formData.get('botTone')?.toString() || 'amigable') as BotToneKind,
       businessRules: formData.get('businessRules')?.toString() || '',
@@ -64,6 +69,9 @@ export async function saveAiIntegrationsAction(formData: FormData) {
       chatwootEnabled: formData.get('chatwootEnabled') === 'true',
       chatwootBaseUrl: formData.get('chatwootBaseUrl')?.toString() || '',
       chatwootWebsiteToken: formData.get('chatwootWebsiteToken')?.toString() || '',
+      chatwootBotMode: formData.get('chatwootBotMode') === 'true',
+      chatwootAgentBotToken: finalChatwootBotToken,
+      chatwootWebhookSecret: formData.get('chatwootWebhookSecret')?.toString() || '',
       chatwootFallbackMessage: formData.get('chatwootFallbackMessage')?.toString() || '',
       telegramEnabled: formData.get('telegramEnabled') === 'true',
       telegramBotToken: finalTelegramToken,
@@ -79,8 +87,11 @@ export async function saveAiIntegrationsAction(formData: FormData) {
       success: true,
       hasAiKey: saved.hasAiKey,
       hasTelegramToken: saved.hasTelegramToken,
+      hasChatwootBotToken: saved.hasChatwootBotToken,
       aiApiKeyMasked: maskSecretValue(saved.aiApiKey),
       telegramBotTokenMasked: maskSecretValue(saved.telegramBotToken),
+      chatwootAgentBotTokenMasked: maskSecretValue(saved.chatwootAgentBotToken),
+      chatwootWebhookSecret: saved.chatwootWebhookSecret,
     };
   } catch (error: any) {
     return {
