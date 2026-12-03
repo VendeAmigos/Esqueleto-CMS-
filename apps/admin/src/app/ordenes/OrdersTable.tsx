@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { changeOrderStatusAction } from './actions';
+import { changeOrderStatusAction, resendOrderTelegramAction } from './actions';
 
 interface OrderItem {
   id: string;
@@ -28,6 +28,8 @@ interface OrderItem {
   shippingLat: number | null;
   shippingLng: number | null;
   locationSource: string | null;
+  telegramNotifiedStatus?: string | null;
+  telegramNotifiedAt?: string | Date | null;
   createdAt: string | Date;
 }
 
@@ -35,6 +37,11 @@ export default function OrdersTable({ orders }: { orders: OrderItem[] }) {
   const router = useRouter();
   const [selectedOrder, setSelectedOrder] = useState<OrderItem | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [notifyingId, setNotifyingId] = useState<string | null>(null);
+  const [notifyFeedback, setNotifyFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
 
   const handleStatusChange = async (
     orderId: string,
@@ -46,6 +53,33 @@ export default function OrdersTable({ orders }: { orders: OrderItem[] }) {
     router.refresh();
   };
 
+  const handleSendTelegram = async (orderId: string) => {
+    setNotifyingId(orderId);
+    setNotifyFeedback(null);
+    try {
+      const res = await resendOrderTelegramAction(orderId);
+      if (res.sent) {
+        setNotifyFeedback({
+          ok: true,
+          text: `Aviso de la orden #${orderId.slice(0, 8)} enviado a Telegram.`,
+        });
+      } else {
+        setNotifyFeedback({
+          ok: false,
+          text: res.error || res.reason || 'No se pudo enviar el aviso a Telegram.',
+        });
+      }
+      router.refresh();
+    } catch {
+      setNotifyFeedback({
+        ok: false,
+        text: 'Error de red al intentar enviar la notificación a Telegram.',
+      });
+    } finally {
+      setNotifyingId(null);
+    }
+  };
+
   const currencyFormatter = new Intl.NumberFormat('es-MX', {
     style: 'currency',
     currency: 'MXN',
@@ -53,6 +87,26 @@ export default function OrdersTable({ orders }: { orders: OrderItem[] }) {
 
   return (
     <>
+      {notifyFeedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`mx-4 mt-4 rounded-xl border px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${
+            notifyFeedback.ok
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-amber-50 border-amber-200 text-amber-900'
+          }`}
+        >
+          <span>{notifyFeedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setNotifyFeedback(null)}
+            className="text-current/70 hover:text-current font-bold"
+          >
+            Cerrar
+          </button>
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
@@ -155,39 +209,65 @@ export default function OrdersTable({ orders }: { orders: OrderItem[] }) {
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <select
-                      disabled={updatingId === order.id}
-                      value={order.status}
-                      onChange={(e) =>
-                        handleStatusChange(
-                          order.id,
-                          e.target.value as 'pending' | 'paid' | 'shipped' | 'cancelled'
-                        )
-                      }
-                      className={`rounded-full px-3 py-1 text-xs font-bold border cursor-pointer transition-colors ${
-                        order.status === 'paid'
-                          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                          : order.status === 'shipped'
-                          ? 'bg-indigo-100 text-indigo-800 border-indigo-300'
-                          : order.status === 'cancelled'
-                          ? 'bg-red-100 text-red-800 border-red-300'
-                          : 'bg-amber-100 text-amber-800 border-amber-300'
-                      }`}
-                    >
-                      <option value="pending">Pendiente de Pago</option>
-                      <option value="paid">Pagado (Aprobado)</option>
-                      <option value="shipped">Enviado al Cliente</option>
-                      <option value="cancelled">Cancelado</option>
-                    </select>
+                    <div className="flex flex-col items-start gap-1">
+                      <select
+                        disabled={updatingId === order.id}
+                        value={order.status}
+                        onChange={(e) =>
+                          handleStatusChange(
+                            order.id,
+                            e.target.value as 'pending' | 'paid' | 'shipped' | 'cancelled'
+                          )
+                        }
+                        className={`rounded-full px-3 py-1 text-xs font-bold border cursor-pointer transition-colors ${
+                          order.status === 'paid'
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : order.status === 'shipped'
+                            ? 'bg-indigo-100 text-indigo-800 border-indigo-300'
+                            : order.status === 'cancelled'
+                            ? 'bg-red-100 text-red-800 border-red-300'
+                            : 'bg-amber-100 text-amber-800 border-amber-300'
+                        }`}
+                      >
+                        <option value="pending">Pendiente de Pago</option>
+                        <option value="paid">Pagado (Aprobado)</option>
+                        <option value="shipped">Enviado al Cliente</option>
+                        <option value="cancelled">Cancelado</option>
+                      </select>
+                      {order.telegramNotifiedStatus && (
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10px] font-semibold text-sky-700"
+                          title={
+                            order.telegramNotifiedAt
+                              ? `Último aviso Telegram: ${new Date(order.telegramNotifiedAt).toLocaleString('es-MX')}`
+                              : 'Notificado en Telegram'
+                          }
+                        >
+                          TG ✓ ({order.telegramNotifiedStatus})
+                        </span>
+                      )}
+                    </div>
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
-                    <button
-                      onClick={() => setSelectedOrder(order)}
-                      className="px-3 py-1.5 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-semibold transition-all shadow-sm active:scale-95"
-                    >
-                      Ver Detalle
-                    </button>
+                    <div className="inline-flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={notifyingId === order.id}
+                        onClick={() => handleSendTelegram(order.id)}
+                        className="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-semibold transition-all disabled:opacity-60"
+                        title="Enviar o reenviar resumen de este pedido a Telegram"
+                      >
+                        {notifyingId === order.id ? 'Enviando...' : 'Telegram'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrder(order)}
+                        className="px-3 py-1.5 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-semibold transition-all shadow-sm active:scale-95"
+                      >
+                        Ver Detalle
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );
@@ -337,19 +417,30 @@ export default function OrdersTable({ orders }: { orders: OrderItem[] }) {
             </div>
 
             {/* Pie con totales */}
-            <div className="border-t border-gray-100 pt-4 flex items-center justify-between">
+            <div className="border-t border-gray-100 pt-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span className="text-xs text-gray-500 block">Total pagado</span>
                 <span className="text-2xl font-black text-gray-900">
                   {currencyFormatter.format(selectedOrder.total / 100)}
                 </span>
               </div>
-              <button
-                onClick={() => setSelectedOrder(null)}
-                className="px-6 py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white text-sm font-bold transition-all shadow-sm active:scale-95"
-              >
-                Cerrar
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={notifyingId === selectedOrder.id}
+                  onClick={() => handleSendTelegram(selectedOrder.id)}
+                  className="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-sm font-bold transition-all disabled:opacity-60"
+                >
+                  {notifyingId === selectedOrder.id ? 'Enviando...' : 'Enviar a Telegram'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrder(null)}
+                  className="px-6 py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white text-sm font-bold transition-all shadow-sm active:scale-95"
+                >
+                  Cerrar
+                </button>
+              </div>
             </div>
 
           </div>

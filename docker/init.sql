@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS products (
   image_url TEXT,
   gallery_images_json TEXT,
   base_price INTEGER NOT NULL,
+  sku TEXT,
+  stock INTEGER NOT NULL DEFAULT 0,
+  track_inventory BOOLEAN NOT NULL DEFAULT false,
   is_active BOOLEAN NOT NULL DEFAULT true,
   is_featured BOOLEAN NOT NULL DEFAULT false,
   category_id TEXT REFERENCES categories(id) ON DELETE SET NULL,
@@ -37,6 +40,9 @@ CREATE TABLE IF NOT EXISTS products (
 
 ALTER TABLE products ADD COLUMN IF NOT EXISTS is_featured BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS gallery_images_json TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS sku TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS stock INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS track_inventory BOOLEAN NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS site_settings (
   id TEXT PRIMARY KEY,
@@ -129,6 +135,9 @@ CREATE TABLE IF NOT EXISTS orders (
   location_source TEXT,
   mp_preference_id TEXT,
   mp_payment_id TEXT,
+  stock_deducted BOOLEAN NOT NULL DEFAULT false,
+  telegram_notified_at TIMESTAMP,
+  telegram_notified_status TEXT,
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
@@ -142,6 +151,31 @@ CREATE TABLE IF NOT EXISTS payment_settings (
   storefront_url TEXT,
   statement_descriptor TEXT NOT NULL DEFAULT 'TIENDA ONLINE',
   binary_mode BOOLEAN NOT NULL DEFAULT false,
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS ai_settings (
+  id TEXT PRIMARY KEY DEFAULT 'default',
+  ai_provider TEXT NOT NULL DEFAULT 'gemini',
+  ai_api_key TEXT,
+  ai_model TEXT NOT NULL DEFAULT 'gemini-2.5-flash',
+  ai_base_url TEXT,
+  public_bot_enabled BOOLEAN NOT NULL DEFAULT false,
+  admin_copilot_enabled BOOLEAN NOT NULL DEFAULT true,
+  assistant_name TEXT NOT NULL DEFAULT 'Asistente Lunna',
+  welcome_message TEXT NOT NULL DEFAULT '¡Hola! Puedo ayudarte con precios, catálogo, envíos y dudas sobre la tienda.',
+  bot_tone TEXT NOT NULL DEFAULT 'amigable',
+  business_rules TEXT,
+  rate_limit_per_minute INTEGER NOT NULL DEFAULT 12,
+  chatwoot_enabled BOOLEAN NOT NULL DEFAULT false,
+  chatwoot_base_url TEXT,
+  chatwoot_website_token TEXT,
+  chatwoot_fallback_message TEXT NOT NULL DEFAULT '¿Necesitas atención más específica? Conecta con nuestro equipo humano en Chatwoot.',
+  telegram_enabled BOOLEAN NOT NULL DEFAULT false,
+  telegram_bot_token TEXT,
+  telegram_chat_id TEXT,
+  telegram_notify_pending BOOLEAN NOT NULL DEFAULT true,
+  seller_whatsapp_phone TEXT,
   updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 

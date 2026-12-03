@@ -40,6 +40,9 @@ export const products = pgTable('products', {
   imageUrl: text('image_url'),
   galleryImagesJson: text('gallery_images_json'),
   basePrice: integer('base_price').notNull(), // Almacenado en centavos (ej: 29900 = $299.00 MXN)
+  sku: text('sku'),
+  stock: integer('stock').notNull().default(0),
+  trackInventory: boolean('track_inventory').notNull().default(false),
   isActive: boolean('is_active').notNull().default(true),
   isFeatured: boolean('is_featured').notNull().default(false), // Producto destacado en portada
   categoryId: text('category_id').references(() => categories.id, { onDelete: 'set null' }),
@@ -147,6 +150,9 @@ export const orders = pgTable('orders', {
   locationSource: text('location_source'), // 'gps' | 'map' | 'zip'
   mpPreferenceId: text('mp_preference_id'), // ID de preferencia de Mercado Pago
   mpPaymentId: text('mp_payment_id'), // ID del pago confirmado en Mercado Pago
+  stockDeducted: boolean('stock_deducted').notNull().default(false),
+  telegramNotifiedAt: timestamp('telegram_notified_at'),
+  telegramNotifiedStatus: text('telegram_notified_status'),
   createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
 });
 
@@ -165,6 +171,42 @@ export const paymentSettings = pgTable('payment_settings', {
   storefrontUrl: text('storefront_url'),
   statementDescriptor: text('statement_descriptor').notNull().default('TIENDA ONLINE'),
   binaryMode: boolean('binary_mode').notNull().default(false),
+  updatedAt: timestamp('updated_at').notNull().$defaultFn(() => new Date()),
+});
+
+// ==========================================
+// 7c. Tabla: ai_settings (Bots de IA, Telegram del Propietario y Chatwoot)
+// ==========================================
+export const aiSettings = pgTable('ai_settings', {
+  id: text('id')
+    .primaryKey()
+    .$defaultFn(() => 'default'),
+  aiProvider: text('ai_provider').notNull().default('gemini'), // 'gemini' | 'openai' | 'groq' | 'custom'
+  aiApiKey: text('ai_api_key'),
+  aiModel: text('ai_model').notNull().default('gemini-2.5-flash'),
+  aiBaseUrl: text('ai_base_url'),
+  publicBotEnabled: boolean('public_bot_enabled').notNull().default(false),
+  adminCopilotEnabled: boolean('admin_copilot_enabled').notNull().default(true),
+  assistantName: text('assistant_name').notNull().default('Asistente Lunna'),
+  welcomeMessage: text('welcome_message')
+    .notNull()
+    .default('¡Hola! Puedo ayudarte con precios, catálogo, envíos y dudas sobre la tienda.'),
+  botTone: text('bot_tone').notNull().default('amigable'), // 'amigable' | 'profesional' | 'breve'
+  businessRules: text('business_rules'),
+  rateLimitPerMinute: integer('rate_limit_per_minute').notNull().default(12),
+  // Handoff humano a Chatwoot
+  chatwootEnabled: boolean('chatwoot_enabled').notNull().default(false),
+  chatwootBaseUrl: text('chatwoot_base_url'),
+  chatwootWebsiteToken: text('chatwoot_website_token'),
+  chatwootFallbackMessage: text('chatwoot_fallback_message')
+    .notNull()
+    .default('¿Necesitas atención más específica? Conecta con nuestro equipo humano en Chatwoot.'),
+  // Notificaciones de órdenes al propietario vía Telegram
+  telegramEnabled: boolean('telegram_enabled').notNull().default(false),
+  telegramBotToken: text('telegram_bot_token'),
+  telegramChatId: text('telegram_chat_id'),
+  telegramNotifyPending: boolean('telegram_notify_pending').notNull().default(true),
+  sellerWhatsappPhone: text('seller_whatsapp_phone'),
   updatedAt: timestamp('updated_at').notNull().$defaultFn(() => new Date()),
 });
 
@@ -300,6 +342,9 @@ export type NewDiscountCode = InferInsertModel<typeof discountCodes>;
 
 export type PaymentSettings = InferSelectModel<typeof paymentSettings>;
 export type NewPaymentSettings = InferInsertModel<typeof paymentSettings>;
+
+export type AiSettings = InferSelectModel<typeof aiSettings>;
+export type NewAiSettings = InferInsertModel<typeof aiSettings>;
 
 export type MediaItem = InferSelectModel<typeof mediaItems>;
 export type NewMediaItem = InferInsertModel<typeof mediaItems>;

@@ -16,6 +16,9 @@ export default async function ProductosPage() {
     description: p.description,
     imageUrl: p.imageUrl,
     price: p.basePrice,
+    sku: p.sku || null,
+    stock: p.stock ?? 0,
+    trackInventory: Boolean(p.trackInventory),
     isFeatured: Boolean(p.isFeatured),
     isActive: p.isActive !== false,
     categoryName: p.categoryName || "General",
@@ -290,6 +293,20 @@ export default async function ProductosPage() {
                               ) : (
                                 <span className="text-[11px] text-gray-400 italic">
                                   Sin modificadores
+                                </span>
+                              )}
+                              {product.trackInventory && (
+                                <span
+                                  className={`px-2 py-0.5 inline-flex text-[11px] leading-4 font-semibold rounded-full border ${
+                                    product.stock > 5
+                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      : product.stock > 0
+                                        ? "bg-amber-50 text-amber-800 border-amber-200"
+                                        : "bg-red-50 text-red-700 border-red-200"
+                                  }`}
+                                >
+                                  Stock: {product.stock}
+                                  {product.sku ? ` • ${product.sku}` : ""}
                                 </span>
                               )}
                             </div>

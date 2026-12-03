@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 import Sidebar from '@/components/Sidebar';
+import AdminCopilotWidget from '@/components/AdminCopilotWidget';
 import { getStoredSiteSettings, getSvgCacheVersion } from '@esqueleto/core';
 
 export const dynamic = 'force-dynamic';
@@ -53,6 +54,7 @@ export default function RootLayout({
         <main className="flex-1 bg-gray-50 min-h-screen min-w-0 overflow-x-clip">
           {children}
         </main>
+        <AdminCopilotWidget />
       </body>
     </html>
   );

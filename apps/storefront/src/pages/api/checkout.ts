@@ -11,6 +11,8 @@ import {
   getStoredPaymentSettings,
   getStoredSiteSettings,
   saveStoredOrder,
+  deductOrderStockOnce,
+  notifyOrderToTelegram,
 } from '@esqueleto/core';
 
 interface CheckoutItemPayload {
@@ -173,6 +175,17 @@ export const POST: APIRoute = async ({ request, url }) => {
     const itemsSummaryList: string[] = [];
 
     // 2. Validar productos, cantidades y modificadores exclusivamente contra el catálogo del servidor
+    const requestedQtyByProduct = new Map<string, number>();
+    for (const item of items) {
+      const parsedQty = Number(item.quantity);
+      if (Number.isInteger(parsedQty) && parsedQty > 0) {
+        requestedQtyByProduct.set(
+          item.id,
+          (requestedQtyByProduct.get(item.id) || 0) + parsedQty
+        );
+      }
+    }
+
     const validatedItems = items.map((item) => {
       const product = dbProducts.find((p) => p.id === item.id);
 
@@ -187,6 +200,19 @@ export const POST: APIRoute = async ({ request, url }) => {
       const qty = Number(item.quantity);
       if (!Number.isInteger(qty) || qty < 1 || qty > 999) {
         throw new ValidationError(`Cantidad inválida para "${product.title}".`);
+      }
+
+      if (product.trackInventory) {
+        const available = Math.max(0, Number(product.stock) || 0);
+        const totalRequested = requestedQtyByProduct.get(product.id) || qty;
+        if (available <= 0) {
+          throw new ValidationError(`"${product.title}" se encuentra agotado en este momento.`);
+        }
+        if (totalRequested > available) {
+          throw new ValidationError(
+            `Solo quedan ${available} unidad(es) disponibles de "${product.title}".`
+          );
+        }
       }
 
       const optionMap = new Map<
@@ -419,6 +445,10 @@ export const POST: APIRoute = async ({ request, url }) => {
         ...shippingRecord,
       });
 
+      await notifyOrderToTelegram({ orderId, isDemo: false }).catch((err) =>
+        console.warn('Aviso Telegram pending:', err)
+      );
+
       const isSandbox = paymentConfig.mpMode === 'sandbox' || rawMpToken.startsWith('TEST-');
       const checkoutUrl = (isSandbox && response.sandbox_init_point)
         ? response.sandbox_init_point
@@ -450,6 +480,11 @@ export const POST: APIRoute = async ({ request, url }) => {
         itemsJson: JSON.stringify(items),
         ...shippingRecord,
       });
+
+      await deductOrderStockOnce(orderId);
+      await notifyOrderToTelegram({ orderId, isDemo: true }).catch((err) =>
+        console.warn('Aviso Telegram demo:', err)
+      );
 
       return new Response(
         JSON.stringify({

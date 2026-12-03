@@ -9,6 +9,8 @@ import {
   markDatabaseOffline,
   getStoredPaymentSettings,
   updateStoredOrderStatus,
+  deductOrderStockOnce,
+  notifyOrderToTelegram,
 } from '@esqueleto/core';
 
 /**
@@ -143,6 +145,13 @@ export const POST: APIRoute = async ({ request, url }) => {
             console.error('Error actualizando orden desde webhook:', dbErr);
           }
         }
+
+        if (mappedStatus === 'paid') {
+          await deductOrderStockOnce(externalReference);
+        }
+        await notifyOrderToTelegram({ orderId: externalReference, isDemo: false }).catch((err) =>
+          console.warn('Aviso Telegram webhook:', err)
+        );
       }
     }
 

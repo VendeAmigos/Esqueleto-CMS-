@@ -28,6 +28,8 @@ interface Props {
   currencyCode?: string;
   currencyLocale?: string;
   eagerImage?: boolean;
+  stock?: number;
+  trackInventory?: boolean;
 }
 
 const {
@@ -41,10 +43,14 @@ const {
   currencyCode = 'MXN',
   currencyLocale,
   eagerImage = false,
+  stock = 0,
+  trackInventory = false,
 } = Astro.props;
 
 const safeLocale = getCurrencyLocale(currencyCode, currencyLocale);
 const formattedPrice = formatMoney(price, currencyCode, safeLocale);
+const isOutOfStock = Boolean(trackInventory) && stock <= 0;
+const isLowStock = Boolean(trackInventory) && stock > 0 && stock <= 5;
 
 const hasModifiers = modifiers && modifiers.length > 0;
 const cardId = `product-card-${id}`;
@@ -84,6 +90,15 @@ const safeVtId = String(id || '').replace(/[^a-zA-Z0-9_-]/g, '-');
     <span class="absolute top-3 left-3 rounded-full bg-white/95 backdrop-blur-sm px-3 py-1 text-xs font-semibold text-gray-800 shadow-sm border border-gray-100 max-w-[80%] truncate">
       {category}
     </span>
+    {isOutOfStock ? (
+      <span class="absolute top-3 right-3 rounded-full bg-red-600/95 text-white px-2.5 py-1 text-[11px] font-bold shadow-sm">
+        Agotado
+      </span>
+    ) : isLowStock ? (
+      <span class="absolute top-3 right-3 rounded-full bg-amber-500/95 text-white px-2.5 py-1 text-[11px] font-bold shadow-sm">
+        Últimas {stock}
+      </span>
+    ) : null}
     {hasModifiers && (
       <span class="absolute bottom-3 left-3 rounded-full bg-indigo-900/90 text-white backdrop-blur-sm px-2.5 py-0.5 text-[11px] font-medium shadow-sm flex items-center gap-1">
         <span class="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-pulse"></span>
@@ -126,7 +141,14 @@ const safeVtId = String(id || '').replace(/[^a-zA-Z0-9_-]/g, '-');
 
     <!-- Botón de Acción -->
     <div class="mt-auto pt-4 border-t border-gray-100">
-      {hasModifiers ? (
+      {isOutOfStock ? (
+        <a
+          href={`/producto/${id}`}
+          class="w-full inline-flex items-center justify-center gap-2 theme-radius-btn bg-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-600 cursor-not-allowed"
+        >
+          <span>Agotado temporalmente</span>
+        </a>
+      ) : hasModifiers ? (
         <a
           href={`/producto/${id}`}
           class="w-full inline-flex items-center justify-center gap-2 theme-radius-btn bg-gray-900 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-200 hover:bg-black active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2"

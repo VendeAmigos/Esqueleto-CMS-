@@ -32,6 +32,9 @@ interface ProductFormProps {
     galleryImages?: string[];
     basePrice: number; // En centavos
     categoryId: string | null;
+    sku?: string | null;
+    stock?: number;
+    trackInventory?: boolean;
     isFeatured?: boolean;
     isActive?: boolean;
     modifiers: ModifierGroup[];
@@ -45,6 +48,9 @@ export default function ProductForm({ categories, initialData, isEdit = false }:
   const [description, setDescription] = useState(initialData?.description || '');
   const [price, setPrice] = useState(initialData ? (initialData.basePrice / 100).toFixed(2) : '');
   const [categoryId, setCategoryId] = useState(initialData?.categoryId || '');
+  const [sku, setSku] = useState(initialData?.sku || '');
+  const [stock, setStock] = useState(String(initialData?.stock ?? 0));
+  const [trackInventory, setTrackInventory] = useState(initialData?.trackInventory ?? false);
   const [imageUrl, setImageUrl] = useState(initialData?.imageUrl || '');
   const [galleryImages, setGalleryImages] = useState<string[]>(() => {
     const initialList = Array.isArray(initialData?.galleryImages) ? initialData.galleryImages : [];
@@ -429,6 +435,9 @@ export default function ProductForm({ categories, initialData, isEdit = false }:
     formData.append('description', description);
     formData.append('price', price);
     formData.append('category', categoryId);
+    formData.append('sku', sku.trim());
+    formData.append('stock', String(Math.max(0, Math.floor(Number(stock) || 0))));
+    formData.append('trackInventory', trackInventory ? 'true' : 'false');
     formData.append('image', coverImage);
     formData.append('galleryImages', JSON.stringify(finalGallery));
     formData.append('isFeatured', isFeatured ? 'true' : 'false');
@@ -540,6 +549,69 @@ export default function ProductForm({ categories, initialData, isEdit = false }:
                 </option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label htmlFor="sku" className="block text-sm font-semibold text-gray-700">
+              SKU / Código (Opcional)
+            </label>
+            <input
+              id="sku"
+              type="text"
+              value={sku}
+              onChange={(e) => setSku(e.target.value)}
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              placeholder="Ej. LDC-TOTE-001"
+              className="mt-1 block w-full rounded-xl border border-gray-300 px-4 py-2.5 text-gray-900 placeholder-gray-400 focus:border-black focus:ring-black sm:text-sm"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="stock" className="block text-sm font-semibold text-gray-700">
+              Existencias (Unidades en Inventario)
+            </label>
+            <input
+              id="stock"
+              type="number"
+              min="0"
+              step="1"
+              value={stock}
+              onChange={(e) => setStock(e.target.value)}
+              placeholder="0"
+              className="mt-1 block w-full rounded-xl border border-gray-300 px-4 py-2.5 text-gray-900 placeholder-gray-400 focus:border-black focus:ring-black sm:text-sm"
+            />
+          </div>
+
+          {/* Toggle de Control de Inventario */}
+          <div className="md:col-span-2 bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-gray-900">Controlar Inventario (Stock)</span>
+                {trackInventory ? (
+                  <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                    Stock Activo: {Math.max(0, Math.floor(Number(stock) || 0))}
+                  </span>
+                ) : (
+                  <span className="bg-gray-200 text-gray-700 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                    Sin Límite (Bajo Pedido)
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-gray-500 mt-1">
+                Al activarlo, la tienda mostrará &quot;Agotado&quot; cuando llegue a 0 y descontará existencias automáticamente al confirmar un pago.
+              </p>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={trackInventory}
+                onChange={(e) => setTrackInventory(e.target.checked)}
+                className="sr-only peer"
+              />
+              <div className="w-12 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600 shadow-inner"></div>
+            </label>
           </div>
 
           {/* Toggle de Producto Destacado en Inicio */}

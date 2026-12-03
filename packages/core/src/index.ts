@@ -122,6 +122,9 @@ export async function ensureSchema(): Promise<void> {
         `ALTER TABLE categories ADD COLUMN IF NOT EXISTS grid_span TEXT NOT NULL DEFAULT '1x1';`,
         `ALTER TABLE products ADD COLUMN IF NOT EXISTS is_featured BOOLEAN NOT NULL DEFAULT false;`,
         `ALTER TABLE products ADD COLUMN IF NOT EXISTS gallery_images_json TEXT;`,
+        `ALTER TABLE products ADD COLUMN IF NOT EXISTS sku TEXT;`,
+        `ALTER TABLE products ADD COLUMN IF NOT EXISTS stock INTEGER NOT NULL DEFAULT 0;`,
+        `ALTER TABLE products ADD COLUMN IF NOT EXISTS track_inventory BOOLEAN NOT NULL DEFAULT false;`,
         `CREATE TABLE IF NOT EXISTS site_settings (
           id TEXT PRIMARY KEY,
           site_name TEXT NOT NULL DEFAULT 'LUNNA DE COCO',
@@ -183,6 +186,9 @@ export async function ensureSchema(): Promise<void> {
         `ALTER TABLE orders ADD COLUMN IF NOT EXISTS location_source TEXT;`,
         `ALTER TABLE orders ADD COLUMN IF NOT EXISTS mp_preference_id TEXT;`,
         `ALTER TABLE orders ADD COLUMN IF NOT EXISTS mp_payment_id TEXT;`,
+        `ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_deducted BOOLEAN NOT NULL DEFAULT false;`,
+        `ALTER TABLE orders ADD COLUMN IF NOT EXISTS telegram_notified_at TIMESTAMP;`,
+        `ALTER TABLE orders ADD COLUMN IF NOT EXISTS telegram_notified_status TEXT;`,
         `CREATE TABLE IF NOT EXISTS payment_settings (
           id TEXT PRIMARY KEY DEFAULT 'default',
           mp_enabled BOOLEAN NOT NULL DEFAULT false,
@@ -193,6 +199,30 @@ export async function ensureSchema(): Promise<void> {
           storefront_url TEXT,
           statement_descriptor TEXT NOT NULL DEFAULT 'TIENDA ONLINE',
           binary_mode BOOLEAN NOT NULL DEFAULT false,
+          updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+        );`,
+        `CREATE TABLE IF NOT EXISTS ai_settings (
+          id TEXT PRIMARY KEY DEFAULT 'default',
+          ai_provider TEXT NOT NULL DEFAULT 'gemini',
+          ai_api_key TEXT,
+          ai_model TEXT NOT NULL DEFAULT 'gemini-2.5-flash',
+          ai_base_url TEXT,
+          public_bot_enabled BOOLEAN NOT NULL DEFAULT false,
+          admin_copilot_enabled BOOLEAN NOT NULL DEFAULT true,
+          assistant_name TEXT NOT NULL DEFAULT 'Asistente Lunna',
+          welcome_message TEXT NOT NULL DEFAULT '¡Hola! Puedo ayudarte con precios, catálogo, envíos y dudas sobre la tienda.',
+          bot_tone TEXT NOT NULL DEFAULT 'amigable',
+          business_rules TEXT,
+          rate_limit_per_minute INTEGER NOT NULL DEFAULT 12,
+          chatwoot_enabled BOOLEAN NOT NULL DEFAULT false,
+          chatwoot_base_url TEXT,
+          chatwoot_website_token TEXT,
+          chatwoot_fallback_message TEXT NOT NULL DEFAULT '¿Necesitas atención más específica? Conecta con nuestro equipo humano en Chatwoot.',
+          telegram_enabled BOOLEAN NOT NULL DEFAULT false,
+          telegram_bot_token TEXT,
+          telegram_chat_id TEXT,
+          telegram_notify_pending BOOLEAN NOT NULL DEFAULT true,
+          seller_whatsapp_phone TEXT,
           updated_at TIMESTAMP NOT NULL DEFAULT NOW()
         );`,
         `CREATE TABLE IF NOT EXISTS discount_codes (
@@ -300,9 +330,13 @@ export async function ensureSchema(): Promise<void> {
 }
 
 export * from './schema';
+export * from './cmsDataDir';
 export * from './categoriesStore';
 export * from './galleryStore';
 export * from './paymentStore';
+export * from './aiStore';
+export * from './telegramNotifier';
+export * from './aiEngine';
 export * from './theme';
 export { eq, ne, gt, gte, lt, lte, and, or, not, sql, desc, asc, inArray, isNull, isNotNull } from 'drizzle-orm';
 

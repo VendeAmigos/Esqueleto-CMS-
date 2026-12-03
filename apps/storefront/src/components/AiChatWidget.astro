@@ -1,0 +1,464 @@
+---
+import type { PublicStorefrontBotConfig } from '@esqueleto/core';
+
+interface Props {
+  botConfig: PublicStorefrontBotConfig;
+  siteName: string;
+  hasWhatsapp: boolean;
+  whatsappHref: string;
+}
+
+const { botConfig, siteName, hasWhatsapp, whatsappHref } = Astro.props;
+const chatwootReady = Boolean(
+  botConfig.chatwootEnabled && botConfig.chatwootBaseUrl && botConfig.chatwootWebsiteToken
+);
+const shouldMount = botConfig.publicBotEnabled || chatwootReady;
+
+const fabPositionClass = hasWhatsapp
+  ? 'bottom-36 right-4 md:bottom-24 md:right-6'
+  : 'bottom-20 right-4 md:bottom-6 md:right-6';
+---
+
+{shouldMount && (
+  <div
+    id="lunna-ai-widget-root"
+    data-config={JSON.stringify({
+      ...botConfig,
+      chatwootReady,
+      siteName,
+      whatsappHref,
+    })}
+  >
+    {botConfig.publicBotEnabled && (
+      <>
+        <button
+          type="button"
+          id="ai-chat-toggle"
+          aria-expanded="false"
+          aria-controls="ai-chat-panel"
+          aria-label={`Abrir chat de ${botConfig.assistantName}`}
+          class={`fixed ${fabPositionClass} z-40 inline-flex items-center gap-2 rounded-full bg-gray-900 text-white px-4 py-3 shadow-lg hover:bg-black transition-all hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2`}
+        >
+          <span class="relative flex h-2.5 w-2.5" aria-hidden="true">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
+          </span>
+          <span class="text-xs font-bold tracking-tight">Preguntar a la tienda</span>
+        </button>
+
+        <section
+          id="ai-chat-panel"
+          role="dialog"
+          aria-modal="false"
+          aria-label={botConfig.assistantName}
+          hidden
+          class="hidden fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 w-[min(calc(100vw-2rem),24rem)] h-[min(74vh,34rem)] flex-col rounded-3xl bg-white border border-gray-200 shadow-2xl overflow-hidden"
+        >
+          <header class="bg-gray-900 text-white px-4 py-3.5 flex items-center justify-between gap-2 shrink-0">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="h-2 w-2 rounded-full bg-emerald-400 shrink-0" aria-hidden="true"></span>
+                <h2 class="text-sm font-extrabold truncate">{botConfig.assistantName}</h2>
+              </div>
+              <p class="text-[11px] text-gray-300 truncate">
+                Información oficial de {siteName}
+              </p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              {chatwootReady && (
+                <button
+                  type="button"
+                  data-open-chatwoot
+                  class="rounded-full bg-indigo-500 hover:bg-indigo-400 px-2.5 py-1 text-[11px] font-bold text-white transition-colors"
+                  title="Conectar con una persona en Chatwoot"
+                >
+                  Humano
+                </button>
+              )}
+              <button
+                type="button"
+                id="ai-chat-close"
+                aria-label="Cerrar asistente"
+                class="rounded-lg p-1.5 text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </header>
+
+          <div
+            id="ai-chat-messages"
+            role="log"
+            aria-live="polite"
+            class="flex-1 overflow-y-auto p-3.5 space-y-3 bg-gray-50/70 text-xs sm:text-sm"
+          ></div>
+
+          <div id="ai-chat-quick-prompts" class="px-3.5 pt-2 pb-1 bg-white border-t border-gray-100 flex flex-wrap gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-quick-prompt="¿Qué productos tienen disponibles y precios?"
+              class="rounded-full bg-gray-100 hover:bg-gray-200 px-2.5 py-1 text-[11px] font-semibold text-gray-700 transition-colors"
+            >
+              Ver catálogo y precios
+            </button>
+            <button
+              type="button"
+              data-quick-prompt="¿Cómo funcionan los envíos y recolección?"
+              class="rounded-full bg-gray-100 hover:bg-gray-200 px-2.5 py-1 text-[11px] font-semibold text-gray-700 transition-colors"
+            >
+              Envíos y entregas
+            </button>
+            <button
+              type="button"
+              data-quick-prompt="¿Cómo personalizo mi pedido?"
+              class="rounded-full bg-gray-100 hover:bg-gray-200 px-2.5 py-1 text-[11px] font-semibold text-gray-700 transition-colors"
+            >
+              Personalización
+            </button>
+          </div>
+
+          <div id="ai-chat-status" role="status" aria-live="polite" class="px-3.5 text-[11px] text-gray-500 min-h-4 bg-white"></div>
+
+          <form id="ai-chat-form" class="p-3 bg-white border-t border-gray-100 flex items-end gap-2 shrink-0">
+            <label for="ai-chat-input" class="sr-only">Escribe tu pregunta</label>
+            <textarea
+              id="ai-chat-input"
+              rows="1"
+              maxlength="800"
+              placeholder="Pregunta sobre productos, stock, envíos..."
+              class="flex-1 resize-none rounded-xl border border-gray-300 px-3 py-2 text-xs sm:text-sm text-gray-900 placeholder-gray-400 focus:border-black focus:ring-black max-h-24"
+            ></textarea>
+            <button
+              type="submit"
+              id="ai-chat-send"
+              class="rounded-xl bg-gray-900 hover:bg-black px-3.5 py-2 text-xs font-bold text-white transition-colors disabled:opacity-50 shrink-0"
+            >
+              Enviar
+            </button>
+          </form>
+        </section>
+      </>
+    )}
+  </div>
+)}
+
+<script>
+  interface ChatMsg {
+    role: 'user' | 'assistant';
+    content: string;
+    handoff?: boolean;
+  }
+
+  const STORAGE_KEY = 'lunna_public_ai_chat_v1';
+  let chatwootLoadingPromise: Promise<void> | null = null;
+
+  function loadChatwootSdk(baseUrl: string, websiteToken: string): Promise<void> {
+    if (!baseUrl || !websiteToken) return Promise.resolve();
+    const w = window as any;
+    if (w.$chatwoot) {
+      w.$chatwoot.toggle('open');
+      return Promise.resolve();
+    }
+    if (chatwootLoadingPromise) return chatwootLoadingPromise;
+
+    w.chatwootSettings = {
+      hideMessageBubble: false,
+      position: 'left',
+      locale: 'es',
+      type: 'standard',
+    };
+
+    chatwootLoadingPromise = new Promise<void>((resolve) => {
+      const existing = document.getElementById('chatwoot-sdk-script');
+      if (existing) {
+        w.$chatwoot?.toggle('open');
+        resolve();
+        return;
+      }
+      const script = document.createElement('script');
+      script.id = 'chatwoot-sdk-script';
+      script.async = true;
+      script.defer = true;
+      script.src = `${baseUrl.replace(/\/+$/, '')}/packs/js/sdk.js`;
+      script.onload = () => {
+        try {
+          w.chatwootSDK?.run({
+            websiteToken,
+            baseUrl: baseUrl.replace(/\/+$/, ''),
+          });
+          setTimeout(() => {
+            try {
+              w.$chatwoot?.toggle('open');
+            } catch {
+              // Ignorar si Chatwoot todavía inicializa
+            }
+            resolve();
+          }, 450);
+        } catch {
+          resolve();
+        }
+      };
+      script.onerror = () => resolve();
+      document.head.appendChild(script);
+    });
+
+    return chatwootLoadingPromise;
+  }
+
+  function appendFormattedText(container: HTMLElement, text: string) {
+    const regex = /(\/producto\/[a-zA-Z0-9_-]+)/g;
+    const parts = String(text || '').split(regex);
+    for (const part of parts) {
+      if (!part) continue;
+      if (/^\/producto\/[a-zA-Z0-9_-]+$/.test(part)) {
+        const link = document.createElement('a');
+        link.href = part;
+        link.textContent = `Ver producto (${part.replace('/producto/', '')})`;
+        link.className =
+          'inline-flex items-center font-bold text-indigo-600 underline hover:text-indigo-800 mx-0.5';
+        container.appendChild(link);
+      } else {
+        container.appendChild(document.createTextNode(part));
+      }
+    }
+  }
+
+  function initAiWidget() {
+    const root = document.getElementById('lunna-ai-widget-root');
+    if (!root || root.dataset.bound === 'true') return;
+    root.dataset.bound = 'true';
+
+    let cfg: any = {};
+    try {
+      cfg = JSON.parse(root.dataset.config || '{}');
+    } catch {
+      return;
+    }
+
+    // Si solo Chatwoot está activo (sin bot IA), carga Chatwoot directamente
+    if (!cfg.publicBotEnabled && cfg.chatwootReady) {
+      const w = window as any;
+      if (!w.$chatwoot && !document.getElementById('chatwoot-sdk-script')) {
+        const script = document.createElement('script');
+        script.id = 'chatwoot-sdk-script';
+        script.async = true;
+        script.defer = true;
+        script.src = `${String(cfg.chatwootBaseUrl).replace(/\/+$/, '')}/packs/js/sdk.js`;
+        script.onload = () => {
+          w.chatwootSDK?.run({
+            websiteToken: cfg.chatwootWebsiteToken,
+            baseUrl: String(cfg.chatwootBaseUrl).replace(/\/+$/, ''),
+          });
+        };
+        document.head.appendChild(script);
+      }
+      return;
+    }
+
+    const toggleBtn = document.getElementById('ai-chat-toggle') as HTMLButtonElement | null;
+    const panel = document.getElementById('ai-chat-panel') as HTMLElement | null;
+    const closeBtn = document.getElementById('ai-chat-close') as HTMLButtonElement | null;
+    const messagesBox = document.getElementById('ai-chat-messages') as HTMLElement | null;
+    const statusBox = document.getElementById('ai-chat-status') as HTMLElement | null;
+    const form = document.getElementById('ai-chat-form') as HTMLFormElement | null;
+    const input = document.getElementById('ai-chat-input') as HTMLTextAreaElement | null;
+    const sendBtn = document.getElementById('ai-chat-send') as HTMLButtonElement | null;
+
+    if (!toggleBtn || !panel || !messagesBox || !form || !input || !sendBtn) return;
+
+    let messages: ChatMsg[] = [];
+    try {
+      const saved = sessionStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) messages = parsed.slice(-20);
+      }
+    } catch {
+      messages = [];
+    }
+
+    if (messages.length === 0) {
+      messages = [
+        {
+          role: 'assistant',
+          content:
+            cfg.welcomeMessage ||
+            '¡Hola! Puedo ayudarte con precios, catálogo, envíos y dudas sobre la tienda.',
+        },
+      ];
+    }
+
+    function persistMessages() {
+      try {
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-20)));
+      } catch {
+        // Ignorar cuota sessionStorage
+      }
+    }
+
+    function openHumanSupport() {
+      if (cfg.chatwootReady) {
+        if (statusBox) statusBox.textContent = 'Conectando con Chatwoot en vivo...';
+        void loadChatwootSdk(cfg.chatwootBaseUrl, cfg.chatwootWebsiteToken).then(() => {
+          if (statusBox) statusBox.textContent = '';
+        });
+      } else if (cfg.whatsappHref) {
+        window.open(cfg.whatsappHref, '_blank', 'noopener,noreferrer');
+      }
+    }
+
+    function renderMessages() {
+      if (!messagesBox) return;
+      messagesBox.textContent = '';
+
+      for (const msg of messages) {
+        const row = document.createElement('div');
+        row.className = msg.role === 'user' ? 'flex justify-end' : 'flex flex-col items-start gap-1.5';
+
+        const bubble = document.createElement('div');
+        bubble.className =
+          msg.role === 'user'
+            ? 'max-w-[85%] rounded-2xl rounded-br-sm bg-gray-900 text-white px-3.5 py-2 whitespace-pre-wrap leading-relaxed shadow-xs'
+            : 'max-w-[90%] rounded-2xl rounded-bl-sm bg-white border border-gray-200 text-gray-800 px-3.5 py-2 whitespace-pre-wrap leading-relaxed shadow-xs';
+
+        appendFormattedText(bubble, msg.content);
+        row.appendChild(bubble);
+
+        if (msg.role === 'assistant' && msg.handoff && (cfg.chatwootReady || cfg.whatsappHref)) {
+          const handoffBtn = document.createElement(cfg.chatwootReady ? 'button' : 'a');
+          if (handoffBtn instanceof HTMLButtonElement) {
+            handoffBtn.type = 'button';
+            handoffBtn.textContent = 'Hablar con una persona (Chatwoot)';
+            handoffBtn.addEventListener('click', openHumanSupport);
+          } else {
+            handoffBtn.href = cfg.whatsappHref;
+            handoffBtn.target = '_blank';
+            handoffBtn.rel = 'noopener noreferrer';
+            handoffBtn.textContent = 'Contactar por WhatsApp →';
+          }
+          handoffBtn.className =
+            'inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 text-xs font-bold shadow-xs transition-colors';
+          row.appendChild(handoffBtn);
+        }
+
+        messagesBox.appendChild(row);
+      }
+
+      messagesBox.scrollTop = messagesBox.scrollHeight;
+    }
+
+    function setOpen(open: boolean) {
+      if (!panel || !toggleBtn) return;
+      panel.hidden = !open;
+      panel.classList.toggle('hidden', !open);
+      panel.classList.toggle('flex', open);
+      toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        renderMessages();
+        input?.focus();
+      } else {
+        toggleBtn.focus();
+      }
+    }
+
+    let isBusy = false;
+
+    async function sendUserText(rawText: string) {
+      const clean = rawText.trim();
+      if (!clean || isBusy) return;
+
+      isBusy = true;
+      sendBtn!.disabled = true;
+      messages.push({ role: 'user', content: clean });
+      persistMessages();
+      renderMessages();
+      if (input) input.value = '';
+      if (statusBox) statusBox.textContent = 'Consultando catálogo e información...';
+
+      try {
+        const res = await fetch('/api/ai/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: messages.slice(-12).map((m) => ({
+              role: m.role,
+              content: m.content,
+            })),
+          }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          messages.push({
+            role: 'assistant',
+            content:
+              data.error ||
+              'No pude responder en este momento. ¿Deseas hablar con una persona de nuestro equipo?',
+            handoff: Boolean(data.suggestHumanHandoff ?? true),
+          });
+        } else {
+          messages.push({
+            role: 'assistant',
+            content: String(data.reply || '¿En qué más puedo ayudarte?'),
+            handoff: Boolean(data.suggestHumanHandoff),
+          });
+        }
+      } catch {
+        messages.push({
+          role: 'assistant',
+          content: 'Ocurrió un error de conexión al consultar al asistente.',
+          handoff: true,
+        });
+      } finally {
+        isBusy = false;
+        sendBtn!.disabled = false;
+        if (statusBox) statusBox.textContent = '';
+        persistMessages();
+        renderMessages();
+      }
+    }
+
+    toggleBtn.addEventListener('click', () => {
+      const willOpen = panel.hidden;
+      setOpen(willOpen);
+    });
+
+    closeBtn?.addEventListener('click', () => setOpen(false));
+
+    root.querySelectorAll<HTMLButtonElement>('button[data-open-chatwoot]').forEach((btn) => {
+      btn.addEventListener('click', openHumanSupport);
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('button[data-quick-prompt]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const prompt = btn.dataset.quickPrompt || '';
+        if (prompt) void sendUserText(prompt);
+      });
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      void sendUserText(input.value);
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        void sendUserText(input.value);
+      }
+    });
+
+    panel.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+      }
+    });
+
+    renderMessages();
+  }
+
+  document.addEventListener('astro:page-load', initAiWidget);
+</script>

@@ -148,6 +148,8 @@ const safeSlugId = (slug: string) => String(slug || '').replace(/[^a-zA-Z0-9_-]/
                     modifiers={product.modifiers}
                     currencyCode={settings.currencyCode}
                     currencyLocale={settings.currencyLocale}
+                    stock={product.stock}
+                    trackInventory={product.trackInventory}
                   />
                 ))}
               </div>
@@ -180,6 +182,8 @@ const safeSlugId = (slug: string) => String(slug || '').replace(/[^a-zA-Z0-9_-]/
                   modifiers={product.modifiers}
                   currencyCode={settings.currencyCode}
                   currencyLocale={settings.currencyLocale}
+                  stock={product.stock}
+                  trackInventory={product.trackInventory}
                 />
               ))}
             </div>

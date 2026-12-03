@@ -1,6 +1,11 @@
 'use server';
 
-import { updateStoredOrderStatus, saveStoredOrder } from '@esqueleto/core';
+import {
+  deductOrderStockOnce,
+  notifyOrderToTelegram,
+  saveStoredOrder,
+  updateStoredOrderStatus,
+} from '@esqueleto/core';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
 
@@ -9,9 +14,24 @@ export async function changeOrderStatusAction(
   status: 'pending' | 'paid' | 'shipped' | 'cancelled'
 ) {
   await updateStoredOrderStatus(orderId, status);
+  if (status === 'paid') {
+    await deductOrderStockOnce(orderId);
+  }
+  if (status === 'paid' || status === 'shipped') {
+    await notifyOrderToTelegram({ orderId }).catch((err) =>
+      console.warn('Aviso Telegram cambio de estado:', err)
+    );
+  }
   revalidatePath('/');
   revalidatePath('/ordenes');
+  revalidatePath('/productos');
   return { success: true };
+}
+
+export async function resendOrderTelegramAction(orderId: string) {
+  const result = await notifyOrderToTelegram({ orderId, forceResend: true });
+  revalidatePath('/ordenes');
+  return result;
 }
 
 export async function seedSampleOrdersAction() {

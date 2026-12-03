@@ -39,6 +39,9 @@ export interface BulkProductRowInput {
   title: string;
   description?: string;
   priceMxn: number;
+  sku?: string;
+  stock?: number;
+  trackInventory?: boolean;
   categoryNameOrSlug?: string;
   imageUrl?: string;
   isFeatured?: boolean;
@@ -80,6 +83,9 @@ async function syncProductToPostgres(params: {
   imageUrl: string;
   galleryImages?: string[];
   basePrice: number;
+  sku?: string | null;
+  stock?: number;
+  trackInventory?: boolean;
   categoryId: string | null;
   isFeatured: boolean;
   isActive: boolean;
@@ -110,6 +116,10 @@ async function syncProductToPostgres(params: {
           imageUrl: params.imageUrl,
           galleryImagesJson: galleryJson,
           basePrice: params.basePrice,
+          sku: params.sku !== undefined ? params.sku : undefined,
+          stock: params.stock !== undefined ? Math.max(0, Math.round(params.stock)) : undefined,
+          trackInventory:
+            params.trackInventory !== undefined ? Boolean(params.trackInventory) : undefined,
           categoryId: params.categoryId || null,
           isFeatured: params.isFeatured,
           isActive: params.isActive,
@@ -123,6 +133,9 @@ async function syncProductToPostgres(params: {
         imageUrl: params.imageUrl,
         galleryImagesJson: galleryJson,
         basePrice: params.basePrice,
+        sku: params.sku ?? null,
+        stock: Math.max(0, Math.round(Number(params.stock ?? 0))),
+        trackInventory: Boolean(params.trackInventory ?? false),
         categoryId: params.categoryId || null,
         isFeatured: params.isFeatured,
         isActive: params.isActive,
@@ -178,6 +191,10 @@ export async function createProduct(formData: FormData) {
   const description = formData.get("description")?.toString() || "";
   const price = formData.get("price")?.toString();
   const category = formData.get("category")?.toString() || null;
+  const sku = formData.get("sku")?.toString()?.trim() || null;
+  const stockRaw = Number(formData.get("stock")?.toString() || 0);
+  const stock = Number.isFinite(stockRaw) ? Math.max(0, Math.round(stockRaw)) : 0;
+  const trackInventory = formData.get("trackInventory") === "true";
   const rawImage = formData.get("image")?.toString() || "";
   const galleryImages = parseGalleryImagesFromForm(
     formData.get("galleryImages")?.toString(),
@@ -203,6 +220,9 @@ export async function createProduct(formData: FormData) {
     imageUrl: image,
     galleryImages,
     basePrice: priceInCents,
+    sku,
+    stock,
+    trackInventory,
     categoryId: category || null,
     isFeatured,
     isActive,
@@ -216,6 +236,9 @@ export async function createProduct(formData: FormData) {
     imageUrl: image,
     galleryImages,
     basePrice: priceInCents,
+    sku,
+    stock,
+    trackInventory,
     categoryId: category || null,
     isFeatured,
     isActive,
@@ -232,6 +255,10 @@ export async function updateProduct(id: string, formData: FormData) {
   const description = formData.get("description")?.toString() || "";
   const price = formData.get("price")?.toString();
   const category = formData.get("category")?.toString() || null;
+  const sku = formData.get("sku")?.toString()?.trim() || null;
+  const stockRaw = Number(formData.get("stock")?.toString() || 0);
+  const stock = Number.isFinite(stockRaw) ? Math.max(0, Math.round(stockRaw)) : 0;
+  const trackInventory = formData.get("trackInventory") === "true";
   const rawImage = formData.get("image")?.toString() || "";
   const galleryImages = parseGalleryImagesFromForm(
     formData.get("galleryImages")?.toString(),
@@ -256,6 +283,9 @@ export async function updateProduct(id: string, formData: FormData) {
     imageUrl: image,
     galleryImages,
     basePrice: priceInCents,
+    sku,
+    stock,
+    trackInventory,
     categoryId: category || null,
     isFeatured,
     isActive,
@@ -269,6 +299,9 @@ export async function updateProduct(id: string, formData: FormData) {
     imageUrl: image,
     galleryImages,
     basePrice: priceInCents,
+    sku,
+    stock,
+    trackInventory,
     categoryId: category || null,
     isFeatured,
     isActive,
@@ -305,6 +338,9 @@ export async function bulkImportProductsAction(rows: BulkProductRowInput[]) {
         description: r.description?.trim() || "",
         imageUrl: r.imageUrl?.trim() || "",
         basePrice,
+        sku: r.sku?.trim() || undefined,
+        stock: r.stock !== undefined ? Math.max(0, Math.round(Number(r.stock) || 0)) : undefined,
+        trackInventory: r.trackInventory !== undefined ? Boolean(r.trackInventory) : undefined,
         categoryId: matchedCat ? matchedCat.id : null,
         isFeatured: Boolean(r.isFeatured),
         isActive: r.isActive !== false,
@@ -322,6 +358,9 @@ export async function bulkImportProductsAction(rows: BulkProductRowInput[]) {
         description: item.description,
         imageUrl: item.imageUrl,
         basePrice: item.basePrice,
+        sku: item.sku,
+        stock: item.stock,
+        trackInventory: item.trackInventory,
         categoryId: item.categoryId,
         isFeatured: item.isFeatured,
         isActive: item.isActive,

@@ -3,7 +3,13 @@
 import { ViewTransitions } from 'astro:transitions';
 import Navbar from '../components/Navbar.astro';
 import Footer from '../components/Footer.astro';
-import { getStoredSiteSettings, getContrastTextColor, getSvgCacheVersion } from '@esqueleto/core';
+import AiChatWidget from '../components/AiChatWidget.astro';
+import {
+  getStoredSiteSettings,
+  getPublicStorefrontBotConfig,
+  getContrastTextColor,
+  getSvgCacheVersion,
+} from '@esqueleto/core';
 
 interface Props {
   title: string;
@@ -12,7 +18,10 @@ interface Props {
   isHome?: boolean;
 }
 
-const settings = await getStoredSiteSettings();
+const [settings, botConfig] = await Promise.all([
+  getStoredSiteSettings(),
+  getPublicStorefrontBotConfig(),
+]);
 const {
   title,
   description = settings.seoDescription ||
@@ -213,6 +222,14 @@ const rootCssVars = [
         <span class="hidden sm:inline">WhatsApp</span>
       </a>
     )}
+
+    <!-- Asistente IA de la tienda + escalamiento opcional a Chatwoot -->
+    <AiChatWidget
+      botConfig={botConfig}
+      siteName={cleanSiteName}
+      hasWhatsapp={Boolean(whatsappHref)}
+      whatsappHref={whatsappHref}
+    />
   </body>
 </html>
 

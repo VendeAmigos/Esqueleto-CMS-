@@ -39,6 +39,9 @@ export interface StoredProduct {
   imageUrl: string | null;
   galleryImages?: string[];
   basePrice: number;
+  sku?: string | null;
+  stock: number;
+  trackInventory: boolean;
   isActive: boolean;
   isFeatured: boolean;
   categoryId: string | null;
@@ -117,7 +120,7 @@ export const DEFAULT_INITIAL_CATEGORIES: Category[] = [
   },
 ];
 
-export const DEFAULT_INITIAL_PRODUCTS: StoredProduct[] = [
+const SEED_BASE_PRODUCTS: Omit<StoredProduct, 'sku' | 'stock' | 'trackInventory'>[] = [
   {
     id: 'prod-print-jardin',
     title: 'Print Fine Art "El Jardín de los Recuerdos"',
@@ -265,6 +268,13 @@ export const DEFAULT_INITIAL_PRODUCTS: StoredProduct[] = [
     modifiers: [],
   },
 ];
+
+export const DEFAULT_INITIAL_PRODUCTS: StoredProduct[] = SEED_BASE_PRODUCTS.map((p) => ({
+  ...p,
+  sku: null,
+  stock: 25,
+  trackInventory: false,
+}));
 
 function getUploadsDir(): string {
   const cwd = process.cwd();
@@ -487,6 +497,9 @@ export async function getStoredProducts(includeInactive = false): Promise<Stored
             imageUrl: p.imageUrl,
             galleryImages: parseProductGalleryJson((p as any).galleryImagesJson, p.imageUrl),
             basePrice: p.basePrice,
+            sku: (p as any).sku ?? null,
+            stock: Math.max(0, Number((p as any).stock ?? 0)),
+            trackInventory: Boolean((p as any).trackInventory ?? false),
             isActive: p.isActive,
             isFeatured: Boolean(p.isFeatured),
             categoryId: p.categoryId,
@@ -506,6 +519,9 @@ export async function getStoredProducts(includeInactive = false): Promise<Stored
             const cat = locP.categoryId ? catMap.get(locP.categoryId) : undefined;
             mergedMap.set(locP.id, {
               ...locP,
+              sku: locP.sku ?? null,
+              stock: Math.max(0, Number(locP.stock ?? 0)),
+              trackInventory: Boolean(locP.trackInventory ?? false),
               galleryImages: normalizeProductGallery(locP.galleryImages, locP.imageUrl),
               categoryName: cat?.name || locP.categoryName || 'General',
               categorySlug: cat?.slug || locP.categorySlug || null,
@@ -532,6 +548,9 @@ export async function getStoredProducts(includeInactive = false): Promise<Stored
     const cat = p.categoryId ? catMap.get(p.categoryId) : undefined;
     return {
       ...p,
+      sku: p.sku ?? null,
+      stock: Math.max(0, Number(p.stock ?? 0)),
+      trackInventory: Boolean(p.trackInventory ?? false),
       galleryImages: normalizeProductGallery(p.galleryImages, p.imageUrl),
       categoryName: cat?.name || p.categoryName || 'General',
       categorySlug: cat?.slug || p.categorySlug || null,
@@ -709,6 +728,9 @@ export async function createStoredProduct(input: {
   imageUrl: string;
   galleryImages?: string[];
   basePrice: number;
+  sku?: string | null;
+  stock?: number;
+  trackInventory?: boolean;
   categoryId: string | null;
   isFeatured: boolean;
   isActive?: boolean;
@@ -724,6 +746,9 @@ export async function createStoredProduct(input: {
     imageUrl: coverImage,
     galleryImages: normalizedGallery,
     basePrice: input.basePrice,
+    sku: input.sku?.trim() || null,
+    stock: Math.max(0, Math.round(Number(input.stock ?? 0))),
+    trackInventory: Boolean(input.trackInventory ?? false),
     isActive: input.isActive !== undefined ? input.isActive : true,
     isFeatured: input.isFeatured,
     categoryId: input.categoryId,
@@ -740,6 +765,9 @@ export async function updateStoredProduct(input: {
   imageUrl: string;
   galleryImages?: string[];
   basePrice: number;
+  sku?: string | null;
+  stock?: number;
+  trackInventory?: boolean;
   categoryId: string | null;
   isFeatured: boolean;
   isActive?: boolean;
@@ -747,6 +775,7 @@ export async function updateStoredProduct(input: {
 }): Promise<StoredProduct> {
   const currentLocal = readLocalProducts();
   const existsInLocal = currentLocal.some((p) => p.id === input.id);
+  const previousLocal = currentLocal.find((p) => p.id === input.id);
   const normalizedGallery = normalizeProductGallery(input.galleryImages, input.imageUrl);
   const coverImage = input.imageUrl?.trim() || normalizedGallery[0] || '';
 
@@ -757,6 +786,15 @@ export async function updateStoredProduct(input: {
     imageUrl: coverImage,
     galleryImages: normalizedGallery,
     basePrice: input.basePrice,
+    sku: input.sku !== undefined ? (input.sku?.trim() || null) : (previousLocal?.sku ?? null),
+    stock:
+      input.stock !== undefined
+        ? Math.max(0, Math.round(Number(input.stock)))
+        : Math.max(0, Number(previousLocal?.stock ?? 0)),
+    trackInventory:
+      input.trackInventory !== undefined
+        ? Boolean(input.trackInventory)
+        : Boolean(previousLocal?.trackInventory ?? false),
     isActive: input.isActive !== undefined ? input.isActive : true,
     isFeatured: input.isFeatured,
     categoryId: input.categoryId,
@@ -793,6 +831,59 @@ export async function setStoredProductActive(
   return updated;
 }
 
+export async function updateStoredProductStock(params: {
+  id: string;
+  stock: number;
+  trackInventory?: boolean;
+  sku?: string | null;
+}): Promise<StoredProduct | null> {
+  const existing = await getStoredProductById(params.id, true);
+  if (!existing) return null;
+
+  const nextStock = Math.max(0, Math.round(Number(params.stock) || 0));
+  const nextTrack =
+    params.trackInventory !== undefined ? Boolean(params.trackInventory) : existing.trackInventory;
+  const nextSku =
+    params.sku !== undefined ? (params.sku?.trim() || null) : (existing.sku ?? null);
+
+  const updated: StoredProduct = {
+    ...existing,
+    stock: nextStock,
+    trackInventory: nextTrack,
+    sku: nextSku,
+  };
+
+  const currentLocal = readLocalProducts();
+  const existsInLocal = currentLocal.some((p) => p.id === params.id);
+  const nextLocal = existsInLocal
+    ? currentLocal.map((p) =>
+        p.id === params.id
+          ? { ...p, stock: nextStock, trackInventory: nextTrack, sku: nextSku }
+          : p
+      )
+    : [updated, ...currentLocal];
+
+  writeLocalProducts(nextLocal);
+
+  if (await isDatabaseAvailable()) {
+    try {
+      await ensureSchema();
+      await db
+        .update(products)
+        .set({
+          stock: nextStock,
+          trackInventory: nextTrack,
+          sku: nextSku,
+        })
+        .where(eq(products.id, params.id));
+    } catch {
+      markDatabaseOffline();
+    }
+  }
+
+  return updated;
+}
+
 export async function deleteStoredProduct(id: string): Promise<void> {
   const currentLocal = readLocalProducts();
   writeLocalProducts(currentLocal.filter((p) => p.id !== id));
@@ -805,6 +896,9 @@ export async function bulkUpsertStoredProducts(
     description: string;
     imageUrl: string;
     basePrice: number;
+    sku?: string | null;
+    stock?: number;
+    trackInventory?: boolean;
     categoryId: string | null;
     isFeatured: boolean;
     isActive?: boolean;
@@ -835,6 +929,15 @@ export async function bulkUpsertStoredProducts(
       imageUrl: item.imageUrl || existing?.imageUrl || '',
       galleryImages: normalizeProductGallery(existing?.galleryImages, item.imageUrl || existing?.imageUrl),
       basePrice: Math.max(0, Math.round(item.basePrice)),
+      sku: item.sku !== undefined ? (item.sku?.trim() || null) : (existing?.sku ?? null),
+      stock:
+        item.stock !== undefined
+          ? Math.max(0, Math.round(Number(item.stock)))
+          : Math.max(0, Number(existing?.stock ?? 0)),
+      trackInventory:
+        item.trackInventory !== undefined
+          ? Boolean(item.trackInventory)
+          : Boolean(existing?.trackInventory ?? false),
       isActive: item.isActive !== undefined ? item.isActive : (existing?.isActive ?? true),
       isFeatured: item.isFeatured !== undefined ? item.isFeatured : (existing?.isFeatured ?? false),
       categoryId: item.categoryId ?? existing?.categoryId ?? null,
@@ -866,6 +969,9 @@ export async function bulkUpsertStoredProducts(
               description: prod.description,
               imageUrl: prod.imageUrl,
               basePrice: prod.basePrice,
+              sku: prod.sku ?? null,
+              stock: prod.stock,
+              trackInventory: prod.trackInventory,
               isActive: prod.isActive,
               isFeatured: prod.isFeatured,
               categoryId: prod.categoryId,
@@ -878,6 +984,9 @@ export async function bulkUpsertStoredProducts(
             description: prod.description,
             imageUrl: prod.imageUrl,
             basePrice: prod.basePrice,
+            sku: prod.sku ?? null,
+            stock: prod.stock,
+            trackInventory: prod.trackInventory,
             isActive: prod.isActive,
             isFeatured: prod.isFeatured,
             categoryId: prod.categoryId,
@@ -1290,6 +1399,11 @@ export async function getStoredOrders(): Promise<Order[]> {
   );
 }
 
+export async function getStoredOrderById(orderId: string): Promise<Order | null> {
+  const all = await getStoredOrders();
+  return all.find((o) => o.id === orderId) || null;
+}
+
 export async function saveStoredOrder(orderData: Partial<Order> & { id: string; total: number }): Promise<void> {
   const now = new Date();
   const fullOrder: Order = {
@@ -1319,6 +1433,9 @@ export async function saveStoredOrder(orderData: Partial<Order> & { id: string; 
     locationSource: orderData.locationSource ?? 'zip',
     mpPreferenceId: orderData.mpPreferenceId ?? null,
     mpPaymentId: orderData.mpPaymentId ?? null,
+    stockDeducted: Boolean(orderData.stockDeducted ?? false),
+    telegramNotifiedAt: orderData.telegramNotifiedAt ? new Date(orderData.telegramNotifiedAt) : null,
+    telegramNotifiedStatus: orderData.telegramNotifiedStatus ?? null,
     createdAt: orderData.createdAt ? new Date(orderData.createdAt) : now,
   };
 
@@ -1353,5 +1470,83 @@ export async function updateStoredOrderStatus(
       markDatabaseOffline();
     }
   }
+}
+
+export async function markOrderTelegramNotified(
+  orderId: string,
+  notifiedStatus: 'pending' | 'paid' | 'shipped'
+): Promise<void> {
+  const now = new Date();
+  const currentLocal = readLocalOrders();
+  writeLocalOrders(
+    currentLocal.map((o) =>
+      o.id === orderId
+        ? { ...o, telegramNotifiedAt: now, telegramNotifiedStatus: notifiedStatus }
+        : o
+    )
+  );
+
+  if (await isDatabaseAvailable()) {
+    try {
+      await ensureSchema();
+      await db
+        .update(orders)
+        .set({ telegramNotifiedAt: now, telegramNotifiedStatus: notifiedStatus })
+        .where(eq(orders.id, orderId));
+    } catch {
+      markDatabaseOffline();
+    }
+  }
+}
+
+/**
+ * Descuenta el stock de los productos de una orden una sola vez (idempotente mediante `stockDeducted`).
+ */
+export async function deductOrderStockOnce(orderId: string): Promise<boolean> {
+  const order = await getStoredOrderById(orderId);
+  if (!order || order.stockDeducted || !order.itemsJson) {
+    return false;
+  }
+
+  let rawItems: { id?: string; quantity?: number }[] = [];
+  try {
+    const parsed = JSON.parse(order.itemsJson);
+    if (Array.isArray(parsed)) rawItems = parsed;
+  } catch {
+    return false;
+  }
+
+  const allProds = await getStoredProducts(true);
+  const qtyByProduct = new Map<string, number>();
+  for (const item of rawItems) {
+    if (!item?.id) continue;
+    const qty = Math.max(0, Math.round(Number(item.quantity) || 0));
+    if (qty <= 0) continue;
+    qtyByProduct.set(item.id, (qtyByProduct.get(item.id) || 0) + qty);
+  }
+
+  for (const [prodId, qty] of qtyByProduct.entries()) {
+    const prod = allProds.find((p) => p.id === prodId);
+    if (prod && prod.trackInventory) {
+      const nextStock = Math.max(0, prod.stock - qty);
+      await updateStoredProductStock({ id: prodId, stock: nextStock });
+    }
+  }
+
+  const currentLocal = readLocalOrders();
+  writeLocalOrders(
+    currentLocal.map((o) => (o.id === orderId ? { ...o, stockDeducted: true } : o))
+  );
+
+  if (await isDatabaseAvailable()) {
+    try {
+      await ensureSchema();
+      await db.update(orders).set({ stockDeducted: true }).where(eq(orders.id, orderId));
+    } catch {
+      markDatabaseOffline();
+    }
+  }
+
+  return true;
 }
 
